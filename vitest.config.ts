@@ -5,6 +5,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/__tests__/**/*.test.ts"],
+    env: {
+      CLAIMSMART_DB_PATH: ":memory:",
+    },
   },
   resolve: {
     alias: {
