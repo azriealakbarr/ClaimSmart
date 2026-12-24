@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useRef, useState } from "react";
 import { FhirRefTag } from "@/components/ui/risk-badge";
 import { GOLDEN_CLAIM_BUNDLES } from "@/lib/demo/scenarios";
+import { workspaceTitle } from "@/lib/nav";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
 interface PipelineStep {
@@ -191,7 +192,7 @@ export function FhirPipeline() {
             className="rule-link mt-4 inline-flex min-h-[44px] items-center text-[13px] font-semibold"
             style={{ color: "var(--accent-primary)" }}
           >
-            Validate FHIR R4 Bundle
+            Open in {workspaceTitle("/fhir-inspector")}
           </Link>
         </div>
       </div>

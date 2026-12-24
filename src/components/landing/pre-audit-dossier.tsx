@@ -2,10 +2,14 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, RotateCcw, Stethoscope } from "lucide-react";
-import { SimulatedSandboxBadge } from "@/components/shell/site-header";
+import { SimulatedSandboxBadge } from "@/components/shell/sandbox-badge";
 import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
-import { applySuggestedClinicalFix, auditClaimBundle } from "@/lib/engine/audit-claim";
+import {
+  applySuggestedClinicalFix,
+  auditClaimBundle,
+  fixActionLabel,
+} from "@/lib/engine/audit-claim";
 import { TIER_1_MIN_SCORE, TIER_2_MIN_SCORE } from "@/lib/engine/risk-tiers";
 
 const DOSSIER_CLAIMS = [
@@ -293,7 +297,9 @@ export function PreAuditDossier() {
             <span>
               {aligned
                 ? "Restore Submitted Claim"
-                : `Apply Suggested Clinical Alignment (${submittedReport?.suggestedFix?.targetDrgCode ?? bundle.claim.baseDrgCode})`}
+                : submittedReport?.suggestedFix
+                  ? fixActionLabel(submittedReport.suggestedFix, bundle.claim.drgCode)
+                  : "Apply alignment"}
             </span>
           </button>
         ) : null}

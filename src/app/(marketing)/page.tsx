@@ -3,7 +3,8 @@ import React from "react";
 import { FileCheck2, GitCompareArrows, Pill, ShieldCheck, Stethoscope } from "lucide-react";
 import { FhirPipeline } from "@/components/landing/fhir-pipeline";
 import { PreAuditDossier } from "@/components/landing/pre-audit-dossier";
-import { getRiskTierMeta, TIER_1_MIN_SCORE, TIER_2_MIN_SCORE } from "@/lib/engine/risk-tiers";
+import { RISK_TIERS } from "@/lib/engine/risk-tiers";
+import { workspaceTitle } from "@/lib/nav";
 
 const REFERENCES = [
   {
@@ -75,10 +76,6 @@ function Cite({ n }: { n: number }) {
 }
 
 export default function HomePage() {
-  const fastTrack = getRiskTierMeta(0);
-  const coderWarning = getRiskTierMeta(TIER_1_MIN_SCORE);
-  const auditorFlag = getRiskTierMeta(TIER_2_MIN_SCORE);
-
   return (
     <div className="pb-24">
       {/* 1 · Editorial hero (7/5) with the live dossier */}
@@ -119,7 +116,7 @@ export default function HomePage() {
                 }}
               >
                 <Stethoscope className="h-4 w-4" aria-hidden="true" />
-                <span>Open Coder Workspace</span>
+                <span>Open {workspaceTitle("/coder")}</span>
               </Link>
               <Link
                 href="/auditor"
@@ -132,7 +129,7 @@ export default function HomePage() {
                 }}
               >
                 <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-                <span>Inspect Payer Queue</span>
+                <span>Open {workspaceTitle("/auditor")}</span>
               </Link>
             </div>
 
@@ -171,7 +168,7 @@ export default function HomePage() {
       <section
         id="fhir-pipeline"
         aria-labelledby="pipeline-heading"
-        className="mt-24 border-y py-16 sm:mt-32 sm:py-20"
+        className="mt-24 scroll-mt-16 border-y py-16 sm:mt-32 sm:py-20"
         style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
@@ -194,7 +191,10 @@ export default function HomePage() {
       </section>
 
       {/* 3 · Sticky benchmark ledger (4/8) */}
-      <section aria-labelledby="ledger-heading" className="mx-auto mt-24 max-w-7xl px-4 sm:mt-32 sm:px-6">
+      <section
+        id="routing"
+        aria-labelledby="ledger-heading"
+        className="mx-auto mt-24 scroll-mt-20 max-w-7xl px-4 sm:mt-32 sm:px-6">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-4">
             <div className="lg:sticky lg:top-28">
@@ -209,9 +209,11 @@ export default function HomePage() {
                 deterministic, unit-tested rules.
               </p>
               <ol className="mt-6 space-y-3 text-[13px]">
-                {[fastTrack, coderWarning, auditorFlag].map((tier) => (
+                {RISK_TIERS.map((tier) => (
                   <li key={tier.code} className="border-l-2 pl-3" style={{ borderColor: "var(--border-strong)" }}>
-                    <span className="font-mono-code block text-[12px] font-semibold">{tier.shortLabel}</span>
+                    <span className="font-mono-code block text-[12px] font-semibold">
+                      {tier.shortLabel} · {tier.rangeLabel}
+                    </span>
                     <span style={{ color: "var(--text-muted)" }}>{tier.gatekeeperAction}</span>
                   </li>
                 ))}
@@ -339,10 +341,10 @@ export default function HomePage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-x-5 gap-y-1">
               <Link href="/coder" className="rule-link inline-flex min-h-[44px] items-center text-[13px] font-semibold" style={{ color: "var(--accent-primary)" }}>
-                Open Coder Workspace
+                Open {workspaceTitle("/coder")}
               </Link>
               <Link href="/fhir-inspector" className="rule-link inline-flex min-h-[44px] items-center text-[13px] font-semibold" style={{ color: "var(--accent-primary)" }}>
-                Validate FHIR R4 Bundle
+                Open {workspaceTitle("/fhir-inspector")}
               </Link>
             </div>
           </div>
