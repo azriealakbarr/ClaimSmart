@@ -13,6 +13,14 @@ export interface DurAlertItem {
   fhirRef: string;
 }
 
+/** Reviewer-facing names for each DUR rule category. */
+export const DUR_CATEGORY_LABELS: Record<DurAlertItem["category"], string> = {
+  DUPLICATE_THERAPY: "Therapeutic duplication",
+  DRUG_INTERACTION: "Drug interaction",
+  QUOTA_EXCEEDED: "Quantity or dose limit",
+  INDICATION_MISMATCH: "Missing indication",
+};
+
 function daysBetween(startIso: string, endIso: string): number {
   const msPerDay = 86_400_000;
   return Math.round((Date.parse(`${endIso}T00:00:00Z`) - Date.parse(`${startIso}T00:00:00Z`)) / msPerDay);

@@ -26,6 +26,7 @@ import {
   fixActionLabel,
   type ExplainableAuditReport,
 } from "@/lib/engine/audit-claim";
+import { DUR_CATEGORY_LABELS } from "@/lib/engine/dur-engine";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 import { workspaceTitle } from "@/lib/nav";
 
@@ -61,12 +62,6 @@ const GENDER_LABELS: Record<ClaimBundle["patient"]["gender"], string> = {
   other: "X",
 };
 
-const panelStyle = {
-  borderRadius: "var(--radius-md)",
-  borderColor: "var(--border-subtle)",
-  backgroundColor: "var(--bg-surface)",
-} as const;
-
 const fieldStyle = {
   borderRadius: "var(--radius-sm)",
   borderColor: "var(--border-strong)",
@@ -74,13 +69,12 @@ const fieldStyle = {
   color: "var(--text-primary)",
 } as const;
 
-function ResourceTag({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="font-mono-code text-[11px]" style={{ color: "var(--text-muted)" }}>
-      {children}
-    </span>
-  );
-}
+const softButtonStyle = {
+  borderRadius: "var(--radius-sm)",
+  borderColor: "var(--accent-primary)",
+  backgroundColor: "var(--accent-soft)",
+  color: "var(--accent-on-soft)",
+} as const;
 
 export function CoderWorkspace() {
   const searchParams = useSearchParams();
@@ -326,6 +320,9 @@ export function CoderWorkspace() {
 
   const encounter = draft.encounter;
   const patient = draft.patient;
+  const variance = liveReport.tariffVarianceUsd;
+  const checksFor = (predicate: (item: ExplainableAuditReport["evidenceChecklist"][number]) => boolean) =>
+    liveReport.evidenceChecklist.filter(predicate);
 
   return (
     <div className="space-y-6">
@@ -375,12 +372,11 @@ export function CoderWorkspace() {
       {formError ? (
         <div
           role="alert"
-          className="flex items-center gap-2.5 border p-3.5 text-sm font-medium"
+          className="flex items-center gap-2.5 p-3.5 text-sm font-medium"
           style={{
             borderRadius: "var(--radius-sm)",
             backgroundColor: "var(--tier-crit-bg)",
             color: "var(--tier-crit-fg)",
-            borderColor: "var(--tier-crit-fg)",
           }}
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -391,12 +387,11 @@ export function CoderWorkspace() {
       {statusBanner ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 border p-3.5 text-sm font-medium"
+          className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-sm font-medium"
           style={{
             borderRadius: "var(--radius-sm)",
             backgroundColor: "var(--tier-fast-bg)",
             color: "var(--tier-fast-fg)",
-            borderColor: "var(--border-subtle)",
           }}
         >
           <div className="flex items-center gap-2">
@@ -416,77 +411,71 @@ export function CoderWorkspace() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Left 7 cols: editable FHIR resources */}
-        <div className="space-y-6 lg:col-span-7">
-          <section aria-labelledby="conditions-heading" className="border p-5" style={panelStyle}>
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-              style={{ borderColor: "var(--border-subtle)" }}
-            >
-              <div className="flex items-center gap-2">
+        <div className="min-w-0 space-y-6 lg:col-span-7">
+          <section aria-labelledby="conditions-heading" className="ws-sheet">
+            <div className="ws-sheet-head">
+              <div className="ws-sheet-title">
                 <Stethoscope className="h-4 w-4" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
-                <h2 id="conditions-heading" className="text-base font-bold">
-                  Coded diagnoses
-                </h2>
-                <ResourceTag>Condition</ResourceTag>
+                <h2 id="conditions-heading">Coded diagnoses</h2>
+                <span className="ws-resource">Condition</span>
               </div>
-              <span className="font-mono-code text-xs" style={{ color: "var(--text-muted)" }}>
+              <span className="font-mono-code tabular-nums text-xs" style={{ color: "var(--text-muted)" }}>
                 {draft.claim.drgCode} · ${draft.claim.claimedTariffUsd.toLocaleString("en-US")}
               </span>
             </div>
 
-            <ul className="mt-3 space-y-2">
-              {draft.conditions.map((cond) => {
-                const principal = cond.role === "primary";
-                return (
-                  <li
-                    key={cond.id}
-                    className="flex items-center justify-between gap-3 border px-3 py-2.5 text-sm"
-                    style={{
-                      borderRadius: "var(--radius-sm)",
-                      borderColor: "var(--border-subtle)",
-                      backgroundColor: "var(--bg-canvas)",
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono-code font-bold">{cond.icd10Code}</span>
-                        <span
-                          className="font-mono-code px-1.5 py-0.5 text-[10px] font-bold uppercase"
-                          style={{
-                            borderRadius: "var(--radius-xs)",
-                            backgroundColor: "var(--bg-subtle)",
-                            color: "var(--text-muted)",
-                          }}
-                        >
-                          {principal ? "Principal" : "Secondary"}
-                        </span>
-                      </div>
-                      <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">ICD-10</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Description</th>
+                  <th scope="col">Evidence</th>
+                  <th scope="col" className="cell-action">
+                    <span className="sr-only">Remove</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {draft.conditions.map((cond) => {
+                  const principal = cond.role === "primary";
+                  const checks = checksFor((item) => item.icd10Code === cond.icd10Code);
+                  const met = checks.filter((item) => item.satisfied).length;
+                  const tone = checks.length === 0 ? undefined : met === checks.length ? "fast" : "crit";
+                  return (
+                    <tr key={cond.id}>
+                      <th scope="row" className="cell-primary font-mono-code">
+                        {cond.icd10Code}
+                      </th>
+                      <td data-label="Role">{principal ? "Principal" : "Secondary"}</td>
+                      <td data-label="Description" className="cell-muted text-xs">
                         {cond.display}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={principal}
-                      onClick={() => handleRemoveCondition(cond.id)}
-                      aria-label={`Remove ${cond.icd10Code}`}
-                      title={principal ? "The principal diagnosis stays on the claim" : `Remove ${cond.icd10Code}`}
-                      className="dossier-transition inline-flex min-h-[44px] min-w-[44px] items-center justify-center border p-2 lg:min-h-[38px] lg:min-w-[38px]"
-                      style={{
-                        borderRadius: "var(--radius-xs)",
-                        borderColor: "var(--border-strong)",
-                        backgroundColor: "var(--bg-surface)",
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                      </td>
+                      <td data-label="Evidence">
+                        <span className="ws-chip" data-tone={tone}>
+                          {checks.length === 0 ? "No rubric" : `${met}/${checks.length} met`}
+                        </span>
+                      </td>
+                      <td data-label="Remove" className="cell-action">
+                        <button
+                          type="button"
+                          disabled={principal}
+                          onClick={() => handleRemoveCondition(cond.id)}
+                          aria-label={`Remove ${cond.icd10Code}`}
+                          title={principal ? "The principal diagnosis stays on the claim" : `Remove ${cond.icd10Code}`}
+                          className="icon-action"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
 
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <label htmlFor="add-icd10-select" className="mb-1 block text-xs font-semibold">
                   Add secondary diagnosis
                 </label>
@@ -509,12 +498,7 @@ export function CoderWorkspace() {
                 type="button"
                 onClick={handleAddCondition}
                 className="dossier-transition inline-flex min-h-[44px] items-center justify-center gap-1.5 border px-4 py-2 text-xs font-bold"
-                style={{
-                  borderRadius: "var(--radius-sm)",
-                  borderColor: "var(--accent-primary)",
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-on-soft)",
-                }}
+                style={softButtonStyle}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Add code</span>
@@ -522,124 +506,192 @@ export function CoderWorkspace() {
             </div>
           </section>
 
-          <section aria-labelledby="vitals-heading" className="border p-5" style={panelStyle}>
-            <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: "var(--border-subtle)" }}>
-              <h2 id="vitals-heading" className="text-base font-bold">
-                Clinical indicators
-              </h2>
-              <ResourceTag>Observation · Procedure</ResourceTag>
+          <section aria-labelledby="vitals-heading" className="ws-sheet">
+            <div className="ws-sheet-head">
+              <div className="ws-sheet-title">
+                <h2 id="vitals-heading">Clinical indicators</h2>
+                <span className="ws-resource">Observation · Procedure</span>
+              </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {draft.observations.map((obs) => (
-                <div key={obs.id}>
-                  <label htmlFor={`obs-${obs.id}`} className="mb-1 block text-xs font-semibold">
-                    {obs.display} ({obs.unit})
-                  </label>
-                  <input
-                    id={`obs-${obs.id}`}
-                    type="number"
-                    step="0.1"
-                    inputMode="decimal"
-                    value={obs.valueNumber}
-                    onChange={(e) => handleVitalChange(obs.id, e.target.value)}
-                    className="tabular-nums min-h-[44px] w-full border px-3 py-1.5 text-sm font-semibold"
-                    style={fieldStyle}
-                  />
-                </div>
-              ))}
-            </div>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Observation</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Unit</th>
+                  <th scope="col">Rubric check</th>
+                </tr>
+              </thead>
+              <tbody>
+                {draft.observations.map((obs) => {
+                  const checks = checksFor((item) => item.fhirResourceRef === `Observation/${obs.id}`);
+                  return (
+                    <tr key={obs.id}>
+                      <th scope="row" className="cell-primary">
+                        <span className="flex flex-col">
+                          <span>{obs.display}</span>
+                          <span className="ws-resource font-normal">Observation/{obs.id}</span>
+                        </span>
+                      </th>
+                      <td data-label="Value">
+                        <input
+                          id={`obs-${obs.id}`}
+                          type="number"
+                          step="0.1"
+                          inputMode="decimal"
+                          aria-label={`${obs.display} (${obs.unit})`}
+                          value={obs.valueNumber}
+                          onChange={(e) => handleVitalChange(obs.id, e.target.value)}
+                          className="table-input"
+                        />
+                      </td>
+                      <td data-label="Unit" className="font-mono-code cell-muted text-xs">
+                        {obs.unit}
+                      </td>
+                      <td data-label="Rubric check">
+                        {checks.length === 0 ? (
+                          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                            Not cited
+                          </span>
+                        ) : (
+                          <span className="flex flex-wrap justify-end gap-1 md:justify-start">
+                            {checks.map((item) => (
+                              <span key={item.id} className="ws-chip" data-tone={item.satisfied ? "fast" : "crit"}>
+                                {item.icd10Code} {item.satisfied ? "met" : "not met"}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
 
             <fieldset className="mt-5">
-              <legend className="mb-2 text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+              <legend className="mb-1 text-xs font-bold" style={{ color: "var(--text-muted)" }}>
                 Documented procedures
               </legend>
-              <div className="space-y-2">
+              <ul className="ws-list">
                 {AVAILABLE_PROCEDURES.map((proc) => {
                   const checked = draft.procedures.some((p) => p.code === proc.code);
                   const inputId = `proc-toggle-${proc.code}`;
                   return (
-                    <label
-                      key={proc.code}
-                      htmlFor={inputId}
-                      className="flex min-h-[44px] items-center gap-2.5 border px-3 py-2 text-xs font-medium"
-                      style={{
-                        borderRadius: "var(--radius-sm)",
-                        borderColor: checked ? "var(--accent-primary)" : "var(--border-subtle)",
-                        backgroundColor: checked ? "var(--accent-soft)" : "var(--bg-canvas)",
-                        color: checked ? "var(--accent-on-soft)" : "var(--text-primary)",
-                      }}
-                    >
-                      <input
-                        id={inputId}
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => handleToggleProcedure(proc)}
-                        className="h-4 w-4 shrink-0"
-                      />
-                      <span className="font-mono-code font-bold">{proc.code}</span>
-                      <span>{proc.display}</span>
-                    </label>
+                    <li key={proc.code}>
+                      <label
+                        htmlFor={inputId}
+                        className="flex min-h-[44px] flex-wrap items-center gap-x-2.5 gap-y-1 py-2 text-xs font-medium"
+                      >
+                        <input
+                          id={inputId}
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleProcedure(proc)}
+                          className="h-4 w-4 shrink-0"
+                        />
+                        <span className="font-mono-code font-bold">{proc.code}</span>
+                        <span className="min-w-0 flex-1" style={{ color: "var(--text-muted)" }}>
+                          {proc.display}
+                        </span>
+                        {checked ? (
+                          <span className="ws-chip" data-tone="fast">
+                            Documented
+                          </span>
+                        ) : null}
+                      </label>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </fieldset>
           </section>
 
-          <section aria-labelledby="dur-heading" className="border p-5" style={panelStyle}>
-            <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: "var(--border-subtle)" }}>
-              <Pill className="h-4 w-4" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
-              <h2 id="dur-heading" className="text-base font-bold">
-                Discharge prescriptions
-              </h2>
-              <ResourceTag>MedicationRequest · DUR</ResourceTag>
+          <section aria-labelledby="dur-heading" className="ws-sheet">
+            <div className="ws-sheet-head">
+              <div className="ws-sheet-title">
+                <Pill className="h-4 w-4" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
+                <h2 id="dur-heading">Discharge prescriptions</h2>
+                <span className="ws-resource">MedicationRequest · DUR</span>
+              </div>
             </div>
 
             {draft.medicationRequests.length === 0 ? (
-              <div
-                className="mt-3 border border-dashed p-4 text-center text-xs"
-                style={{
-                  borderRadius: "var(--radius-sm)",
-                  borderColor: "var(--border-strong)",
-                  color: "var(--text-muted)",
-                }}
-              >
-                No prescriptions on this encounter.
-              </div>
+              <p className="ws-empty">No prescriptions on this encounter.</p>
             ) : (
-              <ul className="mt-3 space-y-2">
-                {draft.medicationRequests.map((rx) => (
-                  <li
-                    key={rx.id}
-                    className="flex items-center justify-between gap-3 border px-3 py-2.5 text-xs"
-                    style={{
-                      borderRadius: "var(--radius-sm)",
-                      borderColor: "var(--border-subtle)",
-                      backgroundColor: "var(--bg-canvas)",
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold">{rx.display}</p>
-                      <p className="tabular-nums" style={{ color: "var(--text-muted)" }}>
-                        {rx.doseMg} mg × {rx.dailyFrequency}/day · {rx.daysSupply}-day supply
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMedication(rx.id)}
-                      aria-label={`Remove ${rx.display}`}
-                      className="dossier-transition inline-flex min-h-[44px] min-w-[44px] items-center justify-center border p-2 lg:min-h-[38px] lg:min-w-[38px]"
-                      style={{
-                        borderRadius: "var(--radius-xs)",
-                        borderColor: "var(--border-strong)",
-                        backgroundColor: "var(--bg-surface)",
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Medication</th>
+                    <th scope="col" className="numeric">
+                      Dose
+                    </th>
+                    <th scope="col" className="numeric">
+                      Doses/day
+                    </th>
+                    <th scope="col" className="numeric">
+                      Supply
+                    </th>
+                    <th scope="col">DUR</th>
+                    <th scope="col" className="cell-action">
+                      <span className="sr-only">Remove</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draft.medicationRequests.map((rx) => {
+                    const ref = `MedicationRequest/${rx.id}`;
+                    const alerts = liveReport.durAlerts.filter((alert) => alert.fhirRef.includes(ref));
+                    return (
+                      <tr key={rx.id}>
+                        <th scope="row" className="cell-primary">
+                          {rx.display}
+                        </th>
+                        <td data-label="Dose" className="numeric">
+                          {rx.doseMg} mg
+                        </td>
+                        <td data-label="Doses/day" className="numeric">
+                          {rx.dailyFrequency}
+                        </td>
+                        <td data-label="Supply" className="numeric">
+                          {rx.daysSupply} days
+                        </td>
+                        <td data-label="DUR">
+                          {alerts.length === 0 ? (
+                            <span className="ws-chip" data-tone="fast">
+                              Clear
+                            </span>
+                          ) : (
+                            <span className="flex flex-wrap justify-end gap-1 md:justify-start">
+                              {alerts.map((alert) => (
+                                <span
+                                  key={alert.id}
+                                  className="ws-chip"
+                                  data-tone={alert.severity === "CRITICAL" ? "crit" : "warn"}
+                                  title={alert.detail}
+                                >
+                                  {DUR_CATEGORY_LABELS[alert.category]}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </td>
+                        <td data-label="Remove" className="cell-action">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMedication(rx.id)}
+                            aria-label={`Remove ${rx.display}`}
+                            className="icon-action"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
 
             <form onSubmit={handleAddMedication} className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
@@ -707,12 +759,7 @@ export function CoderWorkspace() {
                 <button
                   type="submit"
                   className="dossier-transition inline-flex min-h-[44px] items-center gap-1.5 border px-4 py-1.5 text-xs font-bold"
-                  style={{
-                    borderRadius: "var(--radius-sm)",
-                    borderColor: "var(--accent-primary)",
-                    backgroundColor: "var(--accent-soft)",
-                    color: "var(--accent-on-soft)",
-                  }}
+                  style={softButtonStyle}
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Add prescription</span>
@@ -721,12 +768,10 @@ export function CoderWorkspace() {
             </form>
           </section>
 
-          <section aria-labelledby="narrative-heading" className="border p-5" style={panelStyle}>
-            <div className="flex items-center gap-2">
-              <h2 id="narrative-heading" className="text-base font-bold">
-                Discharge summary
-              </h2>
-              <ResourceTag>Composition</ResourceTag>
+          <section aria-labelledby="narrative-heading" className="ws-sheet">
+            <div className="ws-sheet-title">
+              <h2 id="narrative-heading">Discharge summary</h2>
+              <span className="ws-resource">Composition</span>
             </div>
             <label htmlFor="clinical-narrative-textarea" className="mt-1 block text-xs" style={{ color: "var(--text-muted)" }}>
               Narrative, de-identified
@@ -783,237 +828,196 @@ export function CoderWorkspace() {
         </div>
 
         {/* Right 5 cols: pre-submission result */}
-        <aside
-          aria-labelledby="verdict-heading"
-          className="space-y-5 border p-5 lg:sticky lg:top-20 lg:col-span-5"
-          style={{
-            borderRadius: "var(--radius-md)",
-            borderColor: "var(--border-strong)",
-            backgroundColor: "var(--bg-surface)",
-          }}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-4" style={{ borderColor: "var(--border-subtle)" }}>
-            <div className="min-w-0">
-              <h2 id="verdict-heading" className="text-base font-bold">
-                Pre-submission result
-              </h2>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Risk index 0-100, not fraud probability
-              </p>
-              <p className="font-mono-code mt-1 break-all text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Patient token {liveReport.patientPseudonymToken}
-              </p>
+        <aside aria-label="Pre-submission result" className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:col-span-5">
+          <section className="focal-card" aria-labelledby="verdict-heading">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="focal-eyebrow">PRE-SUBMISSION RESULT · {draft.claim.claimId}</p>
+                <h2 id="verdict-heading" className="mt-1 text-base font-bold">
+                  {liveReport.tier.gatekeeperAction}
+                </h2>
+                <p className="focal-muted mt-0.5 text-xs">Risk index 0-100, not fraud probability</p>
+              </div>
+              <div className="text-right">
+                <span className="focal-score block" data-tone={liveReport.tier.tone}>
+                  {liveReport.totalScore}
+                </span>
+                <span className="focal-eyebrow">/ 100</span>
+              </div>
             </div>
-            <div className="text-right">
-              <span className="tabular-nums block text-4xl font-extrabold leading-none">
-                {liveReport.totalScore}
-              </span>
-              <span className="font-mono-code text-[11px]" style={{ color: "var(--text-muted)" }}>
-                / 100
-              </span>
+            <div className="mt-3">
+              <RiskTierBadge tier={liveReport.tier} />
             </div>
-          </div>
-
-          <div className="space-y-2.5">
-            <RiskTierBadge tier={liveReport.tier} />
-            <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
-              Route: <strong style={{ color: "var(--text-primary)" }}>{liveReport.tier.gatekeeperAction}</strong>
-            </p>
+            <dl className="focal-grid">
+              <div>
+                <dt>Billed {draft.claim.drgCode}</dt>
+                <dd>${draft.claim.claimedTariffUsd.toLocaleString("en-US")}</dd>
+              </div>
+              <div>
+                <dt>Base {draft.claim.baseDrgCode}</dt>
+                <dd>${draft.claim.baseTariffUsd.toLocaleString("en-US")}</dd>
+              </div>
+              <div>
+                <dt>Variance</dt>
+                <dd data-tone={variance > 0 ? "crit" : "fast"}>
+                  {variance > 0 ? `+$${variance.toLocaleString("en-US")}` : "$0"}
+                </dd>
+              </div>
+            </dl>
+            <dl className="focal-grid">
+              <div>
+                <dt>Clinical code</dt>
+                <dd>{liveReport.subScores.clinicalCode}</dd>
+              </div>
+              <div>
+                <dt>Cross-claim</dt>
+                <dd>{liveReport.subScores.crossClaim}</dd>
+              </div>
+              <div>
+                <dt>DUR</dt>
+                <dd>{liveReport.subScores.dur}</dd>
+              </div>
+            </dl>
             <DossierStamp
               satisfiedCount={liveReport.evidenceChecklist.filter((e) => e.satisfied).length}
               totalCriteriaCount={liveReport.evidenceChecklist.length}
-              tariffVarianceUsd={liveReport.tariffVarianceUsd}
+              tariffVarianceUsd={variance}
               rulesEvaluatedCount={liveReport.rulesEvaluatedCount}
             />
-          </div>
+            <p className="font-mono-code focal-muted mt-3 break-all text-[11px]">
+              Patient token {liveReport.patientPseudonymToken}
+            </p>
+          </section>
 
-          <dl
-            className="grid grid-cols-3 gap-2 border p-3 text-center text-xs"
-            style={{
-              borderRadius: "var(--radius-sm)",
-              borderColor: "var(--border-subtle)",
-              backgroundColor: "var(--bg-subtle)",
-            }}
-          >
-            <div>
-              <dt className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Clinical code
-              </dt>
-              <dd className="tabular-nums text-base font-bold">{liveReport.subScores.clinicalCode}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Cross-claim
-              </dt>
-              <dd className="tabular-nums text-base font-bold">{liveReport.subScores.crossClaim}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                DUR
-              </dt>
-              <dd className="tabular-nums text-base font-bold">{liveReport.subScores.dur}</dd>
-            </div>
-          </dl>
+          <div className="ws-sheet space-y-5">
+            {fix ? (
+              <div
+                className="space-y-2.5 p-3.5"
+                style={{
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--accent-soft)",
+                  color: "var(--accent-on-soft)",
+                }}
+              >
+                <p className="text-xs font-bold">Suggested alignment</p>
+                <p className="text-xs leading-relaxed">{fix.summary}</p>
+                <button
+                  type="button"
+                  onClick={handleApplyFix}
+                  className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2 text-xs font-bold"
+                  style={{
+                    borderRadius: "var(--radius-sm)",
+                    backgroundColor: "var(--accent-primary)",
+                    color: "var(--accent-on-primary)",
+                  }}
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <span>{fixActionLabel(fix, draft.claim.drgCode)}</span>
+                </button>
+              </div>
+            ) : null}
 
-          {fix ? (
-            <div
-              className="space-y-2.5 border p-3.5"
-              style={{
-                borderRadius: "var(--radius-sm)",
-                borderColor: "var(--accent-primary)",
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent-on-soft)",
-              }}
-            >
-              <p className="text-xs font-bold">Suggested alignment</p>
-              <p className="text-xs leading-relaxed">{fix.summary}</p>
+            <div>
+              <h3 className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                Findings ({liveReport.findings.length})
+              </h3>
+              {liveReport.findings.length === 0 ? (
+                <p
+                  className="mt-2 flex items-center gap-2 p-3 text-xs font-semibold"
+                  style={{
+                    borderRadius: "var(--radius-sm)",
+                    backgroundColor: "var(--tier-fast-bg)",
+                    color: "var(--tier-fast-fg)",
+                  }}
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>No findings. Clinical code, cross-claim, and DUR rules passed.</span>
+                </p>
+              ) : (
+                <ul className="ws-list">
+                  {liveReport.findings.map((f) => (
+                    <li key={f.id} className="py-3 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-bold">{f.title}</span>
+                        <span className="font-mono-code tabular-nums shrink-0 font-bold" style={{ color: "var(--tier-crit-fg)" }}>
+                          +{f.scoreContribution}
+                        </span>
+                      </div>
+                      <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                        {f.explanation}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {f.fhirReferences.map((ref) => (
+                          <FhirRefTag key={ref} reference={ref} />
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {liveReport.evidenceChecklist.length > 0 ? (
+              <div>
+                <h3 className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                  Substantiation checklist
+                </h3>
+                <ul className="ws-list text-xs">
+                  {liveReport.evidenceChecklist.map((item) => (
+                    <li key={item.id} className="flex items-start justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="font-semibold">
+                          <span className="font-mono-code">{item.icd10Code}</span> · {item.requirementLabel}
+                        </p>
+                        <p style={{ color: "var(--text-muted)" }}>{item.observedValueSummary}</p>
+                      </div>
+                      <span className="ws-chip shrink-0" data-tone={item.satisfied ? "fast" : "crit"}>
+                        {item.satisfied ? "MET" : "MISSING"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {canSubmit ? (
               <button
                 type="button"
-                onClick={handleApplyFix}
-                className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-4 py-2 text-xs font-bold"
+                onClick={handleSubmitToPayer}
+                className="dossier-transition inline-flex min-h-[46px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold hover:-translate-y-0.5 active:translate-y-0"
                 style={{
                   borderRadius: "var(--radius-sm)",
                   backgroundColor: "var(--accent-primary)",
                   color: "var(--accent-on-primary)",
                 }}
               >
-                <Check className="h-4 w-4" aria-hidden="true" />
-                <span>{fixActionLabel(fix, draft.claim.drgCode)}</span>
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {liveReport.tier.code === "FAST_TRACK"
+                    ? "Submit to payer"
+                    : "Submit as coded (pends for payer review)"}
+                </span>
               </button>
-            </div>
-          ) : null}
-
-          <div className="space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-              Findings ({liveReport.findings.length})
-            </h3>
-            {liveReport.findings.length === 0 ? (
-              <div
-                className="flex items-center gap-2 border p-3 text-xs font-semibold"
-                style={{
-                  borderRadius: "var(--radius-sm)",
-                  backgroundColor: "var(--tier-fast-bg)",
-                  color: "var(--tier-fast-fg)",
-                  borderColor: "var(--border-subtle)",
-                }}
-              >
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>No findings. Clinical code, cross-claim, and DUR rules passed.</span>
-              </div>
             ) : (
-              liveReport.findings.map((f) => (
-                <div
-                  key={f.id}
-                  className="border p-3 text-xs"
-                  style={{
-                    borderRadius: "var(--radius-sm)",
-                    borderColor: "var(--border-subtle)",
-                    backgroundColor: "var(--bg-canvas)",
-                  }}
+              <div
+                className="space-y-2.5 p-3 text-xs"
+                style={{ borderRadius: "var(--radius-sm)", backgroundColor: "var(--bg-subtle)" }}
+              >
+                <p className="flex items-center gap-2 font-semibold">
+                  <LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Submission is limited to HC · {OPERATORS.HC.title}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveRole("HC")}
+                  className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center border px-3.5 text-xs font-bold"
+                  style={softButtonStyle}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-bold">{f.title}</span>
-                    <span className="font-mono-code tabular-nums shrink-0 font-bold" style={{ color: "var(--tier-crit-fg)" }}>
-                      +{f.scoreContribution}
-                    </span>
-                  </div>
-                  <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                    {f.explanation}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {f.fhirReferences.map((ref) => (
-                      <FhirRefTag key={ref} reference={ref} />
-                    ))}
-                  </div>
-                </div>
-              ))
+                  Switch to HC · {OPERATORS.HC.title}
+                </button>
+              </div>
             )}
           </div>
-
-          {liveReport.evidenceChecklist.length > 0 ? (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-                Substantiation checklist
-              </h3>
-              <ul className="space-y-1.5 text-xs">
-                {liveReport.evidenceChecklist.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start justify-between gap-2 border px-2.5 py-2"
-                    style={{
-                      borderRadius: "var(--radius-xs)",
-                      borderColor: "var(--border-subtle)",
-                      backgroundColor: "var(--bg-canvas)",
-                    }}
-                  >
-                    <div>
-                      <p className="font-semibold">
-                        <span className="font-mono-code">{item.icd10Code}</span> · {item.requirementLabel}
-                      </p>
-                      <p style={{ color: "var(--text-muted)" }}>{item.observedValueSummary}</p>
-                    </div>
-                    <span
-                      className="font-mono-code shrink-0 px-1.5 py-0.5 text-[10px] font-bold"
-                      style={{
-                        borderRadius: "var(--radius-xs)",
-                        backgroundColor: item.satisfied ? "var(--tier-fast-bg)" : "var(--tier-crit-bg)",
-                        color: item.satisfied ? "var(--tier-fast-fg)" : "var(--tier-crit-fg)",
-                      }}
-                    >
-                      {item.satisfied ? "MET" : "MISSING"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {canSubmit ? (
-            <button
-              type="button"
-              onClick={handleSubmitToPayer}
-              className="dossier-transition inline-flex min-h-[46px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold hover:-translate-y-0.5 active:translate-y-0"
-              style={{
-                borderRadius: "var(--radius-sm)",
-                backgroundColor: "var(--accent-primary)",
-                color: "var(--accent-on-primary)",
-              }}
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {liveReport.tier.code === "FAST_TRACK"
-                  ? "Submit to payer"
-                  : "Submit as coded (pends for payer review)"}
-              </span>
-            </button>
-          ) : (
-            <div
-              className="space-y-2.5 border p-3 text-xs"
-              style={{
-                borderRadius: "var(--radius-sm)",
-                borderColor: "var(--border-strong)",
-                backgroundColor: "var(--bg-subtle)",
-              }}
-            >
-              <p className="flex items-center gap-2 font-semibold">
-                <LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Submission is limited to HC · {OPERATORS.HC.title}.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveRole("HC")}
-                className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center border px-3.5 text-xs font-bold"
-                style={{
-                  borderRadius: "var(--radius-sm)",
-                  borderColor: "var(--accent-primary)",
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-on-soft)",
-                }}
-              >
-                Switch to HC · {OPERATORS.HC.title}
-              </button>
-            </div>
-          )}
         </aside>
       </div>
     </div>

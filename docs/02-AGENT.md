@@ -23,7 +23,7 @@ src/
     shell/                    AppShell, RoleSwitcher, ThemeToggle, SandboxBadge, BrandMark, site header/footer
     ui/                       Token-driven primitives (RiskTierBadge, DossierStamp, FhirRefTag)
     coder/                    Casemix Pre-Audit workspace (client)
-    auditor/                  Adjudication Queue workspace (client)
+    auditor/                  Adjudication Queue workspace + SVG evidence graph (client)
     fhir/                     FHIR Inspector and pseudonymizer (client)
   lib/
     nav.ts                    Workspace route map: sidebar labels, top-bar title, page titles
@@ -37,6 +37,7 @@ src/
       cross-claim.ts          Module 2: Temporal overlap & duplicate billing graph detector
       dur-engine.ts           Module 3: HIRA-style Drug Utilization Review rule engine
       risk-tiers.ts           Single source of Risk Score (0-100) aggregation & tier mapping
+      evidence-graph.ts       Pure FHIR & cross-claim evidence graph projection + finding-to-path lookup
       audit-claim.ts          Orchestrator combining Modules 1-3 into ExplainableAuditReport
       llm-extractor.ts        Optional Gemini structured clinical note extractor with deterministic fallback
       __tests__/              Vitest unit & golden-scenario contract tests
