@@ -6,7 +6,7 @@ import { OPERATOR_ROLES, OPERATORS, type OperatorRole } from "@/lib/demo/operato
 import { useSandbox } from "@/lib/demo/store";
 
 export function RoleSwitcher() {
-  const { activeRole, setActiveRole } = useSandbox();
+  const { activeRole, setActiveRole, rolePending } = useSandbox();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -36,7 +36,7 @@ export function RoleSwitcher() {
   }, [open]);
 
   const choose = (role: OperatorRole) => {
-    setActiveRole(role);
+    if (role !== activeRole) void setActiveRole(role);
     setOpen(false);
     triggerRef.current?.focus();
   };
@@ -55,6 +55,8 @@ export function RoleSwitcher() {
         className="shell-pill-button role-pill"
         aria-expanded={open}
         aria-controls={menuId}
+        aria-busy={rolePending}
+        disabled={rolePending}
         aria-label={`Operator role: ${operator.role} · ${operator.title}. Change role`}
         onClick={() => setOpen((value) => !value)}
       >

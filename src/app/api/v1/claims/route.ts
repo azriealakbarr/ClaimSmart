@@ -1,10 +1,6 @@
 import { ClaimListDataSchema, ClaimsQuerySchema } from "@/lib/api/schemas";
-import {
-  computeQueueMetrics,
-  listAuditedClaims,
-  matchesQuery,
-  toSummary,
-} from "@/lib/server/claims";
+import { computeQueueMetrics } from "@/lib/data/queue-metrics";
+import { listAuditedClaims, matchesQuery, toSummary } from "@/lib/server/claims";
 import { handle, ok, readQuery } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";

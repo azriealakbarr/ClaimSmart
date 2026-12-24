@@ -31,3 +31,19 @@ export const SANDBOX_SHIFT = { shift: "Morning Shift", snapshot: "08:50" } as co
 export function isOperatorRole(value: unknown): value is OperatorRole {
   return value === "HC" || value === "PA";
 }
+
+/** UI operator code for each `/api/v1` session role. `admin` acts with payer rights. */
+const OPERATOR_FOR_API_ROLE: Record<"coder" | "auditor" | "admin", OperatorRole> = {
+  coder: "HC",
+  auditor: "PA",
+  admin: "PA",
+};
+
+export const API_ROLE_FOR_OPERATOR: Record<OperatorRole, "coder" | "auditor"> = {
+  HC: "coder",
+  PA: "auditor",
+};
+
+export function operatorForApiRole(role: "coder" | "auditor" | "admin"): OperatorRole {
+  return OPERATOR_FOR_API_ROLE[role];
+}

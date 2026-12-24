@@ -131,7 +131,9 @@ npm run build
 npm run dev
 ```
 
-**Optional Gemini Structured Note Extraction:** Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` if you wish to test live Gemini 2.5 Flash structured JSON parsing via `POST /api/audit`. When omitted, ClaimSmart automatically runs its offline-safe deterministic clinical lexicon parser (`src/lib/engine/clinical-lexicon.ts`).
+**Data mode:** `NEXT_PUBLIC_DATA_MODE=api` (default) runs `/coder` and `/auditor` against `/api/v1/*` with live two-tab sync over `GET /api/v1/events`. `NEXT_PUBLIC_DATA_MODE=mock npm run build` produces an offline build that runs the same engine in the browser on `localStorage` and never calls the server. See `docs/09-API-CONTRACT.md` §5.
+
+**Optional Gemini Structured Note Extraction:** Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` if you wish to test live Gemini 2.5 Flash structured JSON parsing via `POST /api/v1/claims/preview` (the "Run pre-audit" control in `/coder`). When omitted, ClaimSmart automatically runs its offline-safe deterministic clinical lexicon parser (`src/lib/engine/clinical-lexicon.ts`).
 
 ---
 

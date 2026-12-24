@@ -513,3 +513,17 @@ export const GOLDEN_CLAIM_BUNDLES: readonly ClaimBundle[] = [
     },
   },
 ];
+
+/** Snapshot time of the Simulated FHIR Sandbox seed, used for seeded rows. */
+export const SEED_SNAPSHOT_ISO = "2026-12-24T08:50:00.000Z";
+
+export const SEED_AUTO_ROUTE_NOTES: Record<string, { note: string; timestampIso: string }> = {
+  "CLM-2026-0121": {
+    note: "J18.9 supported: fever 38.9 C, WBC 14.8, chest radiograph.",
+    timestampIso: "2026-12-24T08:15:00.000Z",
+  },
+  "CLM-2026-0124": {
+    note: "E11.9 follow-up within 30-day metformin quota.",
+    timestampIso: "2026-12-24T08:16:00.000Z",
+  },
+};

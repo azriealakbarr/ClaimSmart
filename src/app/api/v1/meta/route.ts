@@ -1,7 +1,8 @@
 import { MetaDataSchema, MetaQuerySchema } from "@/lib/api/schemas";
 import { SANDBOX_SHIFT } from "@/lib/demo/operators";
 import { CLAIMSMART_ENGINE_VERSION } from "@/lib/engine/audit-claim";
-import { countByTier, listAuditedClaims } from "@/lib/server/claims";
+import { countByTier } from "@/lib/data/queue-metrics";
+import { listAuditedClaims } from "@/lib/server/claims";
 import { countAuditLog, getSeededAt } from "@/lib/server/db";
 import { handle, ok, readQuery } from "@/lib/server/http";
 

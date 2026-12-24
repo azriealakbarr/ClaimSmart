@@ -1,12 +1,6 @@
-import type {
-  AuditDecisionLogEntry,
-  AuditedClaimSummary,
-  QueueMetrics,
-  Session,
-  VerdictStatus,
-} from "@/lib/api/schemas";
+import type { AuditDecisionLogEntry, AuditedClaimSummary, Session } from "@/lib/api/schemas";
+import { routingVerdict, VERDICT_LABELS } from "@/lib/data/queue-metrics";
 import { auditClaimBundle, type ExplainableAuditReport } from "@/lib/engine/audit-claim";
-import type { RiskTierCode } from "@/lib/engine/risk-tiers";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 import {
   commitClaimChange,
@@ -17,25 +11,12 @@ import {
 } from "@/lib/server/db";
 import { ApiError } from "@/lib/server/http";
 
-const VERDICT_LABELS: Record<VerdictStatus, string> = {
-  PENDING_REVIEW: "Pended",
-  APPROVED_FAST_TRACK: "Auto-approved",
-  APPROVED_BY_AUDITOR: "Approved as billed",
-  ADJUSTED_TO_BASE_DRG: "Adjusted to base DRG",
-  ADDENDUM_REQUESTED: "Addendum requested",
-};
-
 interface AuditedClaim extends ClaimRecord {
   report: ExplainableAuditReport;
 }
 
 function audit(record: ClaimRecord): AuditedClaim {
   return { ...record, report: auditClaimBundle(record.bundle, listHistoricalLedger()) };
-}
-
-/** Routing verdict for a fresh submission: fast-track clears, everything else pends. */
-function routingVerdict(report: ExplainableAuditReport): VerdictStatus {
-  return report.tier.code === "FAST_TRACK" ? "APPROVED_FAST_TRACK" : "PENDING_REVIEW";
 }
 
 export function listAuditedClaims(): AuditedClaim[] {
@@ -86,29 +67,6 @@ export function matchesQuery(claim: AuditedClaim, q: string | undefined): boolea
       (c) => c.icd10Code.toLowerCase().includes(needle) || c.display.toLowerCase().includes(needle)
     )
   );
-}
-
-export function countByTier(claims: readonly AuditedClaim[]): Record<RiskTierCode, number> {
-  const counts: Record<RiskTierCode, number> = {
-    FAST_TRACK: 0,
-    TIER_1_CODER_WARNING: 0,
-    TIER_2_AUDITOR_FLAG: 0,
-  };
-  for (const claim of claims) counts[claim.report.tier.code] += 1;
-  return counts;
-}
-
-export function computeQueueMetrics(claims: readonly AuditedClaim[]): QueueMetrics {
-  const total = claims.length;
-  const scoreSum = claims.reduce((sum, c) => sum + c.report.totalScore, 0);
-  return {
-    total,
-    byTier: countByTier(claims),
-    pendingReview: claims.filter((c) => c.verdict === "PENDING_REVIEW").length,
-    averageScore: total === 0 ? 0 : Math.round((scoreSum / total) * 10) / 10,
-    totalClaimedUsd: claims.reduce((sum, c) => sum + c.bundle.claim.claimedTariffUsd, 0),
-    totalTariffVarianceUsd: claims.reduce((sum, c) => sum + c.report.tariffVarianceUsd, 0),
-  };
 }
 
 /** Coder resubmission: re-audits the edited bundle and routes it by its new tier. */
