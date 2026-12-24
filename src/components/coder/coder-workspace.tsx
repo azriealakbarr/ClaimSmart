@@ -7,7 +7,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
-  LockKeyhole,
+  Loader2,
   Pill,
   Plus,
   Send,
@@ -15,19 +15,20 @@ import {
   Trash2,
 } from "lucide-react";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
+import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
+import { errorMessage, isForbidden } from "@/lib/data/types";
 import { FORMULARY_CATALOG, ICD10_CATALOG } from "@/lib/demo/knowledge-base";
 import { OPERATORS } from "@/lib/demo/operators";
-import { HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
 import { useSandbox } from "@/lib/demo/store";
+import { useDraftReport } from "@/lib/demo/use-draft-report";
 import {
   applySuggestedClinicalFix,
-  auditClaimBundle,
   fixActionLabel,
   type ExplainableAuditReport,
 } from "@/lib/engine/audit-claim";
 import { DUR_CATEGORY_LABELS } from "@/lib/engine/dur-engine";
-import type { ClaimBundle } from "@/lib/fhir/schemas";
+import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
 import { workspaceTitle } from "@/lib/nav";
 
 const AVAILABLE_PROCEDURES = [
@@ -76,9 +77,15 @@ const softButtonStyle = {
   color: "var(--accent-on-soft)",
 } as const;
 
+function outcomeNote(fastTrack: boolean, score: number): string {
+  return fastTrack
+    ? `Submitted at risk ${score}: fast-track.`
+    : `Submitted as coded at risk ${score}: pended for payer review.`;
+}
+
 export function CoderWorkspace() {
   const searchParams = useSearchParams();
-  const { isHydrated, items, updateClaimBundle, activeRole, setActiveRole } = useSandbox();
+  const { items, submitClaim, activeRole, previewClaim, mode } = useSandbox();
 
   const [selectedClaimId, setSelectedClaimId] = useState<string>(
     () => searchParams.get("claim") ?? "CLM-2026-0104"
@@ -96,29 +103,35 @@ export function CoderWorkspace() {
   const [apiLoading, setApiLoading] = useState<boolean>(false);
   const [useGeminiToggle, setUseGeminiToggle] = useState<boolean>(false);
   const [serverReport, setServerReport] = useState<ExplainableAuditReport | null>(null);
+  const [submitPending, setSubmitPending] = useState<boolean>(false);
+  const [forbiddenMessage, setForbiddenMessage] = useState<string | null>(null);
+
+  const storedItem = useMemo(
+    () => items.find((i) => i.bundle.claim.claimId === selectedClaimId) ?? items[0] ?? null,
+    [items, selectedClaimId]
+  );
+  // Re-seed the draft only when the stored bundle itself changes (a submit, verdict, or reset in
+  // any tab), so live refreshes for other claims never discard unsaved edits.
+  const storedBundleKey = storedItem ? JSON.stringify(storedItem.bundle) : null;
 
   useEffect(() => {
-    const found = items.find((i) => i.bundle.claim.claimId === selectedClaimId) ?? items[0];
-    if (found) {
-      setDraft(structuredClone(found.bundle));
-      setServerReport(null);
-      setFormError(null);
-    }
-  }, [selectedClaimId, items]);
+    if (!storedBundleKey) return;
+    setDraft(ClaimBundleSchema.parse(JSON.parse(storedBundleKey)));
+    setServerReport(null);
+    setFormError(null);
+  }, [storedBundleKey]);
 
-  const liveReport = useMemo(() => {
-    if (!draft) return null;
-    if (serverReport && serverReport.claimId === draft.claim.claimId) {
-      return serverReport;
-    }
-    return auditClaimBundle(draft, HISTORICAL_CLAIM_LEDGER);
-  }, [draft, serverReport]);
+  const draftReport = useDraftReport(draft, storedItem);
+  const liveReport =
+    serverReport && draft && serverReport.claimId === draft.claim.claimId
+      ? serverReport
+      : draftReport.report;
 
-  if (!isHydrated || !draft || !liveReport) {
+  if (!draft || !liveReport) {
     return <WorkspaceSkeleton label="Loading claim" />;
   }
 
-  const canSubmit = activeRole === "HC";
+  const isCoder = activeRole === "HC";
   const fix = liveReport.suggestedFix;
 
   const recomputeTariff = (conditions: ClaimBundle["conditions"], baseTariff: number, baseDrg: string) => {
@@ -272,50 +285,41 @@ export function CoderWorkspace() {
     setApiLoading(true);
     setFormError(null);
     try {
-      const res = await fetch("/api/audit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bundle: draft,
-          useGeminiExtractor: useGeminiToggle,
-        }),
-      });
-      const data = (await res.json()) as {
-        success: boolean;
-        data?: ExplainableAuditReport;
-        error?: { message: string };
-      };
-      if (!res.ok || !data.success || !data.data) {
-        setFormError(`Server audit failed: ${data.error?.message ?? "no report returned"}`);
-        return;
-      }
-      setServerReport(data.data);
+      const report = await previewClaim(draft, useGeminiToggle);
+      setServerReport(report);
       setStatusBanner({
-        text: `Server audit matches: ${data.data.clinicalSignals.extractionMode} extraction, ${data.data.rulesEvaluatedCount} rules, risk ${data.data.totalScore}.`,
+        text: `Pre-audit: ${report.clinicalSignals.extractionMode} extraction, ${report.rulesEvaluatedCount} rules, risk ${report.totalScore}.`,
         queueLink: false,
       });
-    } catch {
-      setFormError("Server audit failed: network error. Showing the local result.");
+    } catch (error) {
+      setFormError(`Pre-audit failed: ${errorMessage(error)}`);
     } finally {
       setApiLoading(false);
     }
   };
 
-  const handleSubmitToPayer = () => {
-    if (!canSubmit) return;
-    const fastTrack = liveReport.tier.code === "FAST_TRACK";
-    updateClaimBundle(
-      draft,
-      fastTrack
-        ? `Submitted at risk ${liveReport.totalScore}: fast-track.`
-        : `Submitted as coded at risk ${liveReport.totalScore}: pended for payer review.`
-    );
-    setStatusBanner({
-      text: fastTrack
-        ? `${draft.claim.claimId} submitted: auto-approved on fast-track.`
-        : `${draft.claim.claimId} submitted: pended for payer review with the evidence trail.`,
-      queueLink: true,
-    });
+  const handleSubmitToPayer = async () => {
+    setFormError(null);
+    setForbiddenMessage(null);
+    setSubmitPending(true);
+    try {
+      const outcome = await submitClaim(
+        draft,
+        outcomeNote(liveReport.tier.code === "FAST_TRACK", liveReport.totalScore)
+      );
+      const fastTrack = outcome.verdict === "APPROVED_FAST_TRACK";
+      setStatusBanner({
+        text: fastTrack
+          ? `${draft.claim.claimId} submitted at risk ${outcome.report.totalScore}: auto-approved on fast-track.`
+          : `${draft.claim.claimId} submitted at risk ${outcome.report.totalScore}: pended for payer review with the evidence trail.`,
+        queueLink: true,
+      });
+    } catch (error) {
+      if (isForbidden(error)) setForbiddenMessage(error.message);
+      else setFormError(`Submission failed: ${errorMessage(error)}`);
+    } finally {
+      setSubmitPending(false);
+    }
   };
 
   const encounter = draft.encounter;
@@ -381,6 +385,30 @@ export function CoderWorkspace() {
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{formError}</span>
+        </div>
+      ) : null}
+
+      {draftReport.error ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-sm font-medium"
+          style={{
+            borderRadius: "var(--radius-sm)",
+            backgroundColor: "var(--tier-crit-bg)",
+            color: "var(--tier-crit-fg)",
+          }}
+        >
+          <span className="flex items-center gap-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Re-score failed: {draftReport.error} Showing the last server score.
+          </span>
+          <button
+            type="button"
+            onClick={draftReport.retry}
+            className="inline-flex min-h-[44px] items-center text-xs font-bold underline underline-offset-4 lg:min-h-0"
+          >
+            Retry re-score
+          </button>
         </div>
       ) : null}
 
@@ -803,7 +831,11 @@ export function CoderWorkspace() {
                   onChange={(e) => setUseGeminiToggle(e.target.checked)}
                   className="h-4 w-4"
                 />
-                <span>Gemini extraction (falls back to the lexicon without GEMINI_API_KEY)</span>
+                <span>
+                  {mode === "api"
+                    ? "Gemini extraction (falls back to the lexicon without GEMINI_API_KEY)"
+                    : "Gemini extraction (needs api mode; mock uses the lexicon)"}
+                </span>
               </label>
 
               <button
@@ -818,9 +850,9 @@ export function CoderWorkspace() {
                   color: "var(--text-primary)",
                 }}
               >
-                <span>{apiLoading ? "Running server audit..." : "Run server audit"}</span>
+                <span>{apiLoading ? "Running pre-audit..." : "Run pre-audit"}</span>
                 <span className="font-mono-code text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
-                  POST /api/audit
+                  {mode === "api" ? "POST /api/v1/claims/preview" : "Local engine"}
                 </span>
               </button>
             </div>
@@ -837,9 +869,25 @@ export function CoderWorkspace() {
                   {liveReport.tier.gatekeeperAction}
                 </h2>
                 <p className="focal-muted mt-0.5 text-xs">Risk index 0-100, not fraud probability</p>
+                <p className="focal-muted mt-1 flex min-h-4 items-center gap-1.5 text-[11px]" aria-live="polite">
+                  {draftReport.pending ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      Re-scoring on server
+                    </>
+                  ) : mode === "api" ? (
+                    "Scored by /api/v1"
+                  ) : (
+                    "Scored by the local engine"
+                  )}
+                </p>
               </div>
               <div className="text-right">
-                <span className="focal-score block" data-tone={liveReport.tier.tone}>
+                <span
+                  className="focal-score block"
+                  data-tone={liveReport.tier.tone}
+                  style={{ opacity: draftReport.pending ? 0.6 : 1 }}
+                >
                   {liveReport.totalScore}
                 </span>
                 <span className="focal-eyebrow">/ 100</span>
@@ -980,43 +1028,42 @@ export function CoderWorkspace() {
               </div>
             ) : null}
 
-            {canSubmit ? (
-              <button
-                type="button"
-                onClick={handleSubmitToPayer}
-                className="dossier-transition inline-flex min-h-[46px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold hover:-translate-y-0.5 active:translate-y-0"
-                style={{
-                  borderRadius: "var(--radius-sm)",
-                  backgroundColor: "var(--accent-primary)",
-                  color: "var(--accent-on-primary)",
-                }}
-              >
+            {forbiddenMessage ? (
+              <PermissionNotice
+                message={forbiddenMessage}
+                requiredRole="HC"
+                onSwitched={() => setForbiddenMessage(null)}
+              />
+            ) : null}
+            {!isCoder && !forbiddenMessage ? (
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                Acting as PA · {OPERATORS.PA.title}. Submission requires HC · {OPERATORS.HC.title}.
+              </p>
+            ) : null}
+            <button
+              type="button"
+              disabled={submitPending || draftReport.pending}
+              onClick={() => void handleSubmitToPayer()}
+              className="dossier-transition inline-flex min-h-[46px] w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold hover:-translate-y-0.5 active:translate-y-0"
+              style={{
+                borderRadius: "var(--radius-sm)",
+                backgroundColor: "var(--accent-primary)",
+                color: "var(--accent-on-primary)",
+              }}
+            >
+              {submitPending ? (
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
                 <Send className="h-4 w-4" aria-hidden="true" />
-                <span>
-                  {liveReport.tier.code === "FAST_TRACK"
+              )}
+              <span>
+                {submitPending
+                  ? "Submitting..."
+                  : liveReport.tier.code === "FAST_TRACK"
                     ? "Submit to payer"
                     : "Submit as coded (pends for payer review)"}
-                </span>
-              </button>
-            ) : (
-              <div
-                className="space-y-2.5 p-3 text-xs"
-                style={{ borderRadius: "var(--radius-sm)", backgroundColor: "var(--bg-subtle)" }}
-              >
-                <p className="flex items-center gap-2 font-semibold">
-                  <LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Submission is limited to HC · {OPERATORS.HC.title}.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveRole("HC")}
-                  className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center border px-3.5 text-xs font-bold"
-                  style={softButtonStyle}
-                >
-                  Switch to HC · {OPERATORS.HC.title}
-                </button>
-              </div>
-            )}
+              </span>
+            </button>
           </div>
         </aside>
       </div>

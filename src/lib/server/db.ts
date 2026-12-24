@@ -11,7 +11,12 @@ import {
   type ServerEventType,
   type VerdictStatus,
 } from "@/lib/api/schemas";
-import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
+import {
+  GOLDEN_CLAIM_BUNDLES,
+  HISTORICAL_CLAIM_LEDGER,
+  SEED_AUTO_ROUTE_NOTES,
+  SEED_SNAPSHOT_ISO,
+} from "@/lib/demo/scenarios";
 import { auditClaimBundle } from "@/lib/engine/audit-claim";
 import type { HistoricalClaimRecord } from "@/lib/engine/code-matcher";
 import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
@@ -24,20 +29,6 @@ import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
  */
 
 const DEFAULT_DB_PATH = join(process.cwd(), ".data", "claimsmart.sqlite");
-
-/** Snapshot time of the Simulated FHIR Sandbox seed, used for seeded rows. */
-const SEED_SNAPSHOT_ISO = "2026-12-24T08:50:00.000Z";
-
-const SEED_AUTO_ROUTE_NOTES: Record<string, { note: string; timestampIso: string }> = {
-  "CLM-2026-0121": {
-    note: "J18.9 supported: fever 38.9 C, WBC 14.8, chest radiograph.",
-    timestampIso: "2026-12-24T08:15:00.000Z",
-  },
-  "CLM-2026-0124": {
-    note: "E11.9 follow-up within 30-day metformin quota.",
-    timestampIso: "2026-12-24T08:16:00.000Z",
-  },
-};
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS sandbox_meta (

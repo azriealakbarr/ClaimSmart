@@ -4,19 +4,23 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import React, { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
+  Download,
   FilterX,
   GitCompareArrows,
-  LockKeyhole,
+  Loader2,
   Pill,
   Search,
   Stethoscope,
 } from "lucide-react";
 import { EvidenceGraph } from "@/components/auditor/evidence-graph";
-import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
+import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, RiskTierBadge } from "@/components/ui/risk-badge";
+import { VERDICT_LABELS } from "@/lib/data/queue-metrics";
+import { errorMessage, isForbidden, type AdjudicationVerdict } from "@/lib/data/types";
 import { OPERATORS } from "@/lib/demo/operators";
-import { useSandbox, VERDICT_LABELS, type AuditVerdictStatus } from "@/lib/demo/store";
+import { useSandbox } from "@/lib/demo/store";
 import { DUR_CATEGORY_LABELS } from "@/lib/engine/dur-engine";
 import { RISK_TIERS, type RiskTierCode } from "@/lib/engine/risk-tiers";
 import { workspaceTitle } from "@/lib/nav";
@@ -29,13 +33,13 @@ const CONFLICT_LABELS = {
   DUPLICATE_EPISODE: "Duplicate episode",
 } as const;
 
-const DECISION_OPTIONS: readonly AuditVerdictStatus[] = [
+const DECISION_OPTIONS: readonly AdjudicationVerdict[] = [
   "ADJUSTED_TO_BASE_DRG",
   "ADDENDUM_REQUESTED",
   "APPROVED_BY_AUDITOR",
 ];
 
-function isDecisionOption(value: string): value is AuditVerdictStatus {
+function isDecisionOption(value: string): value is AdjudicationVerdict {
   return DECISION_OPTIONS.some((option) => option === value);
 }
 
@@ -63,16 +67,22 @@ const softButtonStyle = {
 
 export function AuditorWorkspace() {
   const searchParams = useSearchParams();
-  const { isHydrated, items, decisionLog, recordAuditorVerdict, activeRole, setActiveRole } =
+  const { items, metrics, decisionLog, recordAuditorVerdict, activeRole, exportAuditCsv } =
     useSandbox();
   const [filter, setFilter] = useState<QueueFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedClaimId, setSelectedClaimId] = useState<string>(
     () => searchParams.get("claim") ?? "CLM-2026-0109"
   );
-  const [verdictChoice, setVerdictChoice] = useState<AuditVerdictStatus>("ADJUSTED_TO_BASE_DRG");
+  const [verdictChoice, setVerdictChoice] = useState<AdjudicationVerdict>("ADJUSTED_TO_BASE_DRG");
   const [auditorNote, setAuditorNote] = useState<string>("");
   const [verdictFeedback, setVerdictFeedback] = useState<string | null>(null);
+  const [verdictPending, setVerdictPending] = useState<boolean>(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState<{ action: "verdict" | "export"; message: string } | null>(
+    null
+  );
+  const [exportPending, setExportPending] = useState<boolean>(false);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -97,16 +107,12 @@ export function AuditorWorkspace() {
     );
   }, [filteredItems, selectedClaimId]);
 
-  if (!isHydrated) {
-    return <WorkspaceSkeleton label="Loading queue" />;
-  }
-
-  const tierCount = (code: RiskTierCode) =>
-    items.filter((i) => i.report.tier.code === code).length;
+  const queueTotal = metrics?.total ?? items.length;
+  const tierCount = (code: RiskTierCode) => metrics?.byTier[code] ?? 0;
   const fastTrackCount = tierCount("FAST_TRACK");
   const payerReviewCount = tierCount("TIER_2_AUDITOR_FLAG");
-  const totalVarianceAtRisk = items.reduce((sum, i) => sum + i.report.tariffVarianceUsd, 0);
-  const canDecide = activeRole === "PA";
+  const totalVarianceAtRisk = metrics?.totalTariffVarianceUsd ?? 0;
+  const isPayer = activeRole === "PA";
 
   const handleSelectClaim = (claimId: string) => {
     setSelectedClaimId(claimId);
@@ -117,18 +123,43 @@ export function AuditorWorkspace() {
     }
   };
 
-  const handleRecordVerdict = (e: React.FormEvent) => {
+  const handleRecordVerdict = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeItem || !canDecide) return;
-    recordAuditorVerdict(activeItem.bundle.claim.claimId, verdictChoice, auditorNote);
-    setVerdictFeedback(
-      `${activeItem.bundle.claim.claimId} · ${VERDICT_LABELS[verdictChoice]} · logged.`
-    );
-    setAuditorNote("");
-    setTimeout(() => setVerdictFeedback(null), 3500);
+    if (!activeItem || verdictPending) return;
+    const claimId = activeItem.bundle.claim.claimId;
+    setVerdictPending(true);
+    setActionError(null);
+    setForbidden(null);
+    try {
+      await recordAuditorVerdict(claimId, verdictChoice, auditorNote);
+      setVerdictFeedback(`${claimId} · ${VERDICT_LABELS[verdictChoice]} · logged.`);
+      setAuditorNote("");
+      setTimeout(() => setVerdictFeedback(null), 3500);
+    } catch (error) {
+      if (isForbidden(error)) setForbidden({ action: "verdict", message: error.message });
+      else setActionError(`Decision not recorded: ${errorMessage(error)}`);
+    } finally {
+      setVerdictPending(false);
+    }
   };
 
-  const decisionLabel = (status: AuditVerdictStatus) => {
+  const handleExportCsv = async () => {
+    setExportPending(true);
+    setActionError(null);
+    setForbidden(null);
+    try {
+      const filename = await exportAuditCsv();
+      setVerdictFeedback(`Audit trail exported · ${filename}`);
+      setTimeout(() => setVerdictFeedback(null), 3500);
+    } catch (error) {
+      if (isForbidden(error)) setForbidden({ action: "export", message: error.message });
+      else setActionError(`CSV export failed: ${errorMessage(error)}`);
+    } finally {
+      setExportPending(false);
+    }
+  };
+
+  const decisionLabel = (status: AdjudicationVerdict) => {
     if (!activeItem) return VERDICT_LABELS[status];
     const claim = activeItem.bundle.claim;
     if (status === "ADJUSTED_TO_BASE_DRG") {
@@ -148,12 +179,12 @@ export function AuditorWorkspace() {
       <dl aria-label="Queue metrics" className="ws-sheet ws-stats">
         <div className="ws-stat">
           <dt>Claims in queue</dt>
-          <dd>{items.length}</dd>
+          <dd>{queueTotal}</dd>
         </div>
         <div className="ws-stat">
           <dt>Fast-track</dt>
           <dd style={{ color: "var(--tier-fast-fg)" }}>
-            {fastTrackCount} / {items.length}
+            {fastTrackCount} / {queueTotal}
           </dd>
         </div>
         <div className="ws-stat">
@@ -171,7 +202,7 @@ export function AuditorWorkspace() {
           <div className="ws-sheet-title">
             <h2 id="queue-heading">Triage queue</h2>
             <span className="ws-resource tabular-nums">
-              {filteredItems.length} of {items.length} · Claim
+              {filteredItems.length} of {queueTotal} · Claim
             </span>
           </div>
         </div>
@@ -180,7 +211,7 @@ export function AuditorWorkspace() {
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by risk tier">
             {(
               [
-                { id: "ALL", label: "All", count: items.length },
+                { id: "ALL", label: "All", count: queueTotal },
                 ...[...RISK_TIERS].reverse().map((tier) => ({
                   id: tier.code,
                   label: `${tier.shortLabel} ${tier.rangeLabel}`,
@@ -333,6 +364,21 @@ export function AuditorWorkspace() {
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{verdictFeedback}</span>
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 p-3.5 text-sm font-medium"
+          style={{
+            borderRadius: "var(--radius-sm)",
+            backgroundColor: "var(--tier-crit-bg)",
+            color: "var(--tier-crit-fg)",
+          }}
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{actionError}</span>
         </div>
       ) : null}
 
@@ -585,7 +631,7 @@ export function AuditorWorkspace() {
                 <p className="focal-muted mt-3 text-[11px]">Risk index 0-100, not fraud probability</p>
               </section>
 
-              <form onSubmit={handleRecordVerdict} aria-labelledby="adjudication-heading" className="ws-sheet space-y-3">
+              <form onSubmit={(e) => void handleRecordVerdict(e)} aria-labelledby="adjudication-heading" className="ws-sheet space-y-3">
                 <h2 id="adjudication-heading" className="text-[15px] font-bold">
                   Adjudication
                 </h2>
@@ -622,91 +668,111 @@ export function AuditorWorkspace() {
                     style={fieldStyle}
                   />
                 </div>
-                {canDecide ? (
-                  <button
-                    type="submit"
-                    className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center px-5 py-2 text-xs font-bold"
-                    style={{
-                      borderRadius: "var(--radius-sm)",
-                      backgroundColor: "var(--accent-primary)",
-                      color: "var(--accent-on-primary)",
-                    }}
-                  >
-                    Record decision
-                  </button>
-                ) : (
-                  <div
-                    className="space-y-2.5 p-3 text-xs"
-                    style={{ borderRadius: "var(--radius-sm)", backgroundColor: "var(--bg-subtle)" }}
-                  >
-                    <p className="flex items-center gap-2 font-semibold">
-                      <LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Decisions are limited to PA · {OPERATORS.PA.title}.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveRole("PA")}
-                      className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center border px-3.5 text-xs font-bold"
-                      style={softButtonStyle}
-                    >
-                      Switch to PA · {OPERATORS.PA.title}
-                    </button>
-                  </div>
-                )}
+                {forbidden?.action === "verdict" ? (
+                  <PermissionNotice
+                    message={forbidden.message}
+                    requiredRole="PA"
+                    onSwitched={() => setForbidden(null)}
+                  />
+                ) : null}
+                {!isPayer && forbidden?.action !== "verdict" ? (
+                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                    Acting as HC · {OPERATORS.HC.title}. Tier 2 decisions require PA · {OPERATORS.PA.title}.
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={verdictPending}
+                  className="dossier-transition inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2 text-xs font-bold"
+                  style={{
+                    borderRadius: "var(--radius-sm)",
+                    backgroundColor: "var(--accent-primary)",
+                    color: "var(--accent-on-primary)",
+                  }}
+                >
+                  {verdictPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  ) : null}
+                  {verdictPending ? "Recording..." : "Record decision"}
+                </button>
               </form>
             </div>
           </div>
 
           <EvidenceGraph key={claim.claimId} bundle={activeItem.bundle} report={report} />
 
-          <section aria-labelledby="decision-log-heading" className="ws-sheet">
-            <div className="ws-sheet-head">
-              <div className="ws-sheet-title">
-                <h2 id="decision-log-heading">Decision log</h2>
-                <span className="ws-resource tabular-nums">
-                  {Math.min(decisionLog.length, 8)} of {decisionLog.length} · append-only
-                </span>
-              </div>
-            </div>
-            {decisionLog.length === 0 ? (
-              <p className="ws-empty">No decisions recorded since the last reset.</p>
-            ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Time (UTC)</th>
-                    <th scope="col">Claim</th>
-                    <th scope="col">Actor</th>
-                    <th scope="col">Decision</th>
-                    <th scope="col">Rationale</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {decisionLog.slice(0, 8).map((entry) => (
-                    <tr key={entry.id}>
-                      <th scope="row" className="cell-primary font-mono-code tabular-nums whitespace-nowrap text-xs">
-                        {formatLogTime(entry.timestampIso)}
-                      </th>
-                      <td data-label="Claim" className="font-mono-code whitespace-nowrap text-xs font-bold">
-                        {entry.claimId}
-                      </td>
-                      <td data-label="Actor" className="whitespace-nowrap text-xs">
-                        {entry.actorLabel}
-                      </td>
-                      <td data-label="Decision" className="text-xs font-semibold">
-                        {VERDICT_LABELS[entry.verdict]}
-                      </td>
-                      <td data-label="Rationale" className="cell-stack cell-muted text-xs">
-                        {entry.note}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
         </>
       ) : null}
+
+      <section aria-labelledby="decision-log-heading" className="ws-sheet">
+        <div className="ws-sheet-head">
+          <div className="ws-sheet-title">
+            <h2 id="decision-log-heading">Decision log</h2>
+            <span className="ws-resource tabular-nums">
+              {Math.min(decisionLog.length, 8)} of {decisionLog.length} · append-only
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={exportPending}
+            onClick={() => void handleExportCsv()}
+            className="dossier-transition inline-flex min-h-[44px] items-center gap-1.5 border px-3.5 py-1.5 text-xs font-bold lg:min-h-[40px]"
+            style={softButtonStyle}
+          >
+            {exportPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {exportPending ? "Exporting..." : "Export audit CSV"}
+          </button>
+        </div>
+        {forbidden?.action === "export" ? (
+          <div className="mb-4">
+            <PermissionNotice
+              message={forbidden.message}
+              requiredRole="PA"
+              onSwitched={() => setForbidden(null)}
+            />
+          </div>
+        ) : null}
+        {decisionLog.length === 0 ? (
+          <p className="ws-empty">No decisions recorded since the last reset.</p>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Time (UTC)</th>
+                <th scope="col">Claim</th>
+                <th scope="col">Actor</th>
+                <th scope="col">Decision</th>
+                <th scope="col">Rationale</th>
+              </tr>
+            </thead>
+            <tbody>
+              {decisionLog.slice(0, 8).map((entry) => (
+                <tr key={entry.id}>
+                  <th scope="row" className="cell-primary font-mono-code tabular-nums whitespace-nowrap text-xs">
+                    {formatLogTime(entry.timestampIso)}
+                  </th>
+                  <td data-label="Claim" className="font-mono-code whitespace-nowrap text-xs font-bold">
+                    {entry.claimId}
+                  </td>
+                  <td data-label="Actor" className="whitespace-nowrap text-xs">
+                    {entry.actorName}
+                  </td>
+                  <td data-label="Decision" className="text-xs font-semibold">
+                    {VERDICT_LABELS[entry.verdict]}
+                  </td>
+                  <td data-label="Rationale" className="cell-stack cell-muted text-xs">
+                    {entry.note}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   );
 }

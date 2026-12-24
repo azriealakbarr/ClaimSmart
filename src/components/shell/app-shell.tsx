@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  AlertTriangle,
   Building2,
   FileCheck2,
   FileCode2,
@@ -19,6 +20,7 @@ import {
 import { BrandMark } from "@/components/shell/brand-mark";
 import { RoleSwitcher } from "@/components/shell/role-switcher";
 import { SimulatedSandboxBadge } from "@/components/shell/sandbox-badge";
+import { SyncIndicator } from "@/components/shell/sync-indicator";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { OPERATORS, SANDBOX_SHIFT } from "@/lib/demo/operators";
 import { useSandbox } from "@/lib/demo/store";
@@ -130,7 +132,8 @@ function BrandLink({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { items, activeRole, resetSandbox } = useSandbox();
+  const { items, activeRole, resetSandbox, resetPending, shellError, dismissShellError, retry } =
+    useSandbox();
   const [sidebarOverride, setSidebarOverride] = useState<"expanded" | "rail" | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -182,9 +185,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const closeDrawer = () => setDrawerOpen(false);
 
-  const handleReset = () => {
-    resetSandbox();
-    setResetDone(true);
+  const handleReset = async () => {
+    if (await resetSandbox()) setResetDone(true);
   };
 
   const keepFocusInDrawer = (event: React.KeyboardEvent<HTMLDialogElement>) => {
@@ -204,7 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const resetLabel = resetDone ? "Seed restored" : "Reset seed";
+  const resetLabel = resetPending ? "Resetting seed" : resetDone ? "Seed restored" : "Reset seed";
 
   return (
     <div className="app-frame" data-sidebar={sidebarOverride ?? "auto"}>
@@ -259,12 +261,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="topbar-actions">
             <span className="topbar-sandbox">
               <SimulatedSandboxBadge />
+              <SyncIndicator />
             </span>
             <RoleSwitcher />
             <button
               type="button"
               className="shell-pill-button reset-button"
-              onClick={handleReset}
+              disabled={resetPending}
+              aria-busy={resetPending}
+              onClick={() => void handleReset()}
               aria-label={resetLabel}
               title="Restore the 5 golden claims and the decision log"
             >
@@ -277,8 +282,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="context-strip">
           <SimulatedSandboxBadge />
+          <SyncIndicator />
           <span className="context-strip-text">{contextLabel}</span>
         </div>
+
+        {shellError ? (
+          <div className="shell-alert" role="alert">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="shell-alert-text">{shellError}</span>
+            <button type="button" className="shell-alert-action" onClick={retry}>
+              Retry
+            </button>
+            <button
+              type="button"
+              className="shell-alert-action"
+              aria-label="Dismiss alert"
+              onClick={dismissShellError}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
 
         <p className="sr-only" role="status" aria-live="polite">
           {resetDone ? "Sandbox seed restored." : ""}
@@ -328,7 +352,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </p>
           <WorkspaceNav pathname={pathname} pendedCount={pendedCount} onNavigate={closeDrawer} />
           <div className="shell-sidebar-bottom">
-            <button type="button" className="shell-pill-button drawer-reset" onClick={handleReset}>
+            <button
+              type="button"
+              className="shell-pill-button drawer-reset"
+              disabled={resetPending}
+              aria-busy={resetPending}
+              onClick={() => void handleReset()}
+            >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{resetLabel}</span>
             </button>

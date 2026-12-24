@@ -1,272 +1,252 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { isOperatorRole, OPERATORS, type OperatorRole } from "@/lib/demo/operators";
-import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
-import { auditClaimBundle, type ExplainableAuditReport } from "@/lib/engine/audit-claim";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { AuditDecisionLogEntry, QueueMetrics } from "@/lib/api/schemas";
+import { createSandboxAdapter } from "@/lib/data/adapter";
+import {
+  errorMessage,
+  type AdjudicationVerdict,
+  type DataMode,
+  type QueueItem,
+  type SandboxAdapter,
+  type SandboxSnapshot,
+  type SubmitOutcome,
+  type SyncStatus,
+} from "@/lib/data/types";
+import type { OperatorRole } from "@/lib/demo/operators";
+import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
-export type AuditVerdictStatus =
-  | "PENDING_REVIEW"
-  | "APPROVED_FAST_TRACK"
-  | "APPROVED_BY_AUDITOR"
-  | "ADJUSTED_TO_BASE_DRG"
-  | "ADDENDUM_REQUESTED";
-
-export const VERDICT_LABELS: Record<AuditVerdictStatus, string> = {
-  PENDING_REVIEW: "Pended",
-  APPROVED_FAST_TRACK: "Auto-approved",
-  APPROVED_BY_AUDITOR: "Approved as billed",
-  ADJUSTED_TO_BASE_DRG: "Adjusted to base DRG",
-  ADDENDUM_REQUESTED: "Addendum requested",
-};
-
-interface AuditDecisionLogEntry {
-  id: string;
-  claimId: string;
-  actorRole: OperatorRole;
-  actorLabel: string;
-  verdict: AuditVerdictStatus;
-  note: string;
-  timestampIso: string;
-}
-
-interface AuditedQueueItem {
-  bundle: ClaimBundle;
-  report: ExplainableAuditReport;
-  verdict: AuditVerdictStatus;
-  verdictNote?: string;
-}
+type LoadStatus = "loading" | "ready" | "error";
 
 interface SandboxContextValue {
-  isHydrated: boolean;
-  items: AuditedQueueItem[];
+  mode: DataMode;
+  /** `loading` until the first snapshot arrives, `error` if it never did. */
+  status: LoadStatus;
+  loadError: string | null;
+  /** A later refresh or shell action failed; the last good snapshot stays on screen. */
+  shellError: string | null;
+  dismissShellError: () => void;
+  syncStatus: SyncStatus;
+  retry: () => void;
+  items: QueueItem[];
+  metrics: QueueMetrics | null;
   decisionLog: AuditDecisionLogEntry[];
   activeRole: OperatorRole;
-  setActiveRole: (role: OperatorRole) => void;
-  updateClaimBundle: (updatedBundle: ClaimBundle, actorNote?: string) => void;
-  recordAuditorVerdict: (claimId: string, verdict: AuditVerdictStatus, note: string) => void;
-  resetSandbox: () => void;
+  rolePending: boolean;
+  /** Resolves `false` when the switch failed (the reason lands in `shellError`). */
+  setActiveRole: (role: OperatorRole) => Promise<boolean>;
+  resetPending: boolean;
+  resetSandbox: () => Promise<boolean>;
+  previewClaim: (
+    bundle: ClaimBundle,
+    useGeminiExtractor: boolean,
+    signal?: AbortSignal
+  ) => Promise<ExplainableAuditReport>;
+  /** Mutations reject with `DataError` (for example `FORBIDDEN`) for the calling view to show. */
+  submitClaim: (bundle: ClaimBundle, coderNote: string) => Promise<SubmitOutcome>;
+  recordAuditorVerdict: (claimId: string, verdict: AdjudicationVerdict, note: string) => Promise<void>;
+  exportAuditCsv: () => Promise<string>;
 }
 
-const STORAGE_KEY = "claimsmart_genhacks_sandbox_v2";
-const ROLE_STORAGE_KEY = "claimsmart_operator_role";
-
-function operatorLabel(role: OperatorRole): string {
-  return `${role} · ${OPERATORS[role].title}`;
-}
-
-function buildInitialQueue(): {
-  bundles: ClaimBundle[];
-  verdicts: Record<string, { verdict: AuditVerdictStatus; note?: string }>;
-  decisionLog: AuditDecisionLogEntry[];
-} {
-  const bundles = GOLDEN_CLAIM_BUNDLES.map((b) => structuredClone(b));
-  const verdicts: Record<string, { verdict: AuditVerdictStatus; note?: string }> = {
-    "CLM-2026-0121": {
-      verdict: "APPROVED_FAST_TRACK",
-      note: "Auto-approved on fast-track.",
-    },
-    "CLM-2026-0124": {
-      verdict: "APPROVED_FAST_TRACK",
-      note: "Auto-approved on fast-track.",
-    },
-  };
-
-  const decisionLog: AuditDecisionLogEntry[] = [
-    {
-      id: "LOG-INIT-1",
-      claimId: "CLM-2026-0121",
-      actorRole: "PA",
-      actorLabel: "Rules engine",
-      verdict: "APPROVED_FAST_TRACK",
-      note: "J18.9 supported: fever 38.9 C, WBC 14.8, chest radiograph.",
-      timestampIso: "2026-12-24T08:15:00Z",
-    },
-    {
-      id: "LOG-INIT-2",
-      claimId: "CLM-2026-0124",
-      actorRole: "PA",
-      actorLabel: "Rules engine",
-      verdict: "APPROVED_FAST_TRACK",
-      note: "E11.9 follow-up within 30-day metformin quota.",
-      timestampIso: "2026-12-24T08:16:00Z",
-    },
-  ];
-
-  return { bundles, verdicts, decisionLog };
-}
+/** Event bursts (stream open plus a write) collapse into one refetch. */
+const SYNC_DEBOUNCE_MS = 120;
 
 const SandboxContext = createContext<SandboxContextValue | null>(null);
 
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export function SandboxProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState(buildInitialQueue);
+  const [adapter] = useState<SandboxAdapter>(createSandboxAdapter);
+  const [snapshot, setSnapshot] = useState<SandboxSnapshot | null>(null);
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [shellError, setShellError] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("connecting");
   const [activeRole, setActiveRoleState] = useState<OperatorRole>("HC");
-  const [isHydrated, setIsHydrated] = useState(false);
+  const [rolePending, setRolePending] = useState(true);
+  const [resetPending, setResetPending] = useState(false);
+  const requestSeq = useRef(0);
+  const hasSnapshot = useRef(false);
 
-  useEffect(() => {
+  /** Latest request wins, so a slow response never overwrites a newer snapshot. */
+  const refresh = useCallback(async () => {
+    const seq = ++requestSeq.current;
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ReturnType<typeof buildInitialQueue>;
-        if (Array.isArray(parsed.bundles) && parsed.bundles.length > 0) {
-          setState(parsed);
-        }
+      const next = await adapter.loadSnapshot();
+      if (seq !== requestSeq.current) return;
+      hasSnapshot.current = true;
+      setSnapshot(next);
+      setStatus("ready");
+      setLoadError(null);
+    } catch (error) {
+      if (seq !== requestSeq.current) return;
+      if (hasSnapshot.current) {
+        setShellError(`Queue refresh failed: ${errorMessage(error)}`);
+      } else {
+        setStatus("error");
+        setLoadError(errorMessage(error));
       }
-      const savedRole = window.localStorage.getItem(ROLE_STORAGE_KEY);
-      if (isOperatorRole(savedRole)) {
-        setActiveRoleState(savedRole);
-      }
-    } catch {
-      // Ignore corrupt localStorage and retain clean Golden Seed
+    }
+  }, [adapter]);
+
+  const refreshRole = useCallback(async () => {
+    try {
+      setActiveRoleState(await adapter.loadRole());
+    } catch (error) {
+      setShellError(`Operator session unavailable: ${errorMessage(error)}`);
     } finally {
-      setIsHydrated(true);
+      setRolePending(false);
     }
-  }, []);
+  }, [adapter]);
 
   useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota issues
+    void refresh();
+    void refreshRole();
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleSync = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        void refresh();
+        void refreshRole();
+      }, SYNC_DEBOUNCE_MS);
+    };
+    const unsubscribe = adapter.subscribe(scheduleSync, setSyncStatus);
+
+    // The role lives in one cookie per browser, so another tab may have switched it.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshRole();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [adapter, refresh, refreshRole]);
+
+  const retry = useCallback(() => {
+    if (!hasSnapshot.current) {
+      setStatus("loading");
+      setLoadError(null);
     }
-  }, [state, isHydrated]);
+    setShellError(null);
+    void refresh();
+  }, [refresh]);
 
-  const setActiveRole = useCallback((role: OperatorRole) => {
-    setActiveRoleState(role);
-    try {
-      window.localStorage.setItem(ROLE_STORAGE_KEY, role);
-    } catch {
-      // Role still applies for this session when storage is blocked
-    }
-  }, []);
-
-  const updateClaimBundle = useCallback((updatedBundle: ClaimBundle, actorNote?: string) => {
-    const newReport = auditClaimBundle(updatedBundle, HISTORICAL_CLAIM_LEDGER);
-    const nextVerdict: AuditVerdictStatus =
-      newReport.tier.code === "FAST_TRACK" ? "APPROVED_FAST_TRACK" : "PENDING_REVIEW";
-
-    setState((prev) => {
-      const exists = prev.bundles.some((b) => b.claim.claimId === updatedBundle.claim.claimId);
-      const nextBundles = exists
-        ? prev.bundles.map((b) =>
-            b.claim.claimId === updatedBundle.claim.claimId ? updatedBundle : b
-          )
-        : [updatedBundle, ...prev.bundles];
-
-      const logEntry: AuditDecisionLogEntry = {
-        id: `LOG-${Date.now()}`,
-        claimId: updatedBundle.claim.claimId,
-        actorRole: "HC",
-        actorLabel: operatorLabel("HC"),
-        verdict: nextVerdict,
-        note:
-          actorNote ??
-          `Submitted at risk ${newReport.totalScore}: ${newReport.tier.shortLabel.toLowerCase()}.`,
-        timestampIso: new Date().toISOString(),
-      };
-
-      return {
-        bundles: nextBundles,
-        verdicts: {
-          ...prev.verdicts,
-          [updatedBundle.claim.claimId]: {
-            verdict: nextVerdict,
-            note: logEntry.note,
-          },
-        },
-        decisionLog: [logEntry, ...prev.decisionLog],
-      };
-    });
-  }, []);
-
-  const recordAuditorVerdict = useCallback(
-    (claimId: string, verdict: AuditVerdictStatus, note: string) => {
-      setState((prev) => {
-        const nextBundles = prev.bundles.map((b) => {
-          if (b.claim.claimId !== claimId) return b;
-          if (verdict === "ADJUSTED_TO_BASE_DRG") {
-            return {
-              ...b,
-              claim: {
-                ...b.claim,
-                drgCode: b.claim.baseDrgCode,
-                claimedTariffUsd: b.claim.baseTariffUsd,
-              },
-            };
-          }
-          return b;
-        });
-
-        const logEntry: AuditDecisionLogEntry = {
-          id: `LOG-${Date.now()}`,
-          claimId,
-          actorRole: "PA",
-          actorLabel: operatorLabel("PA"),
-          verdict,
-          note: note.trim() || `${VERDICT_LABELS[verdict]}.`,
-          timestampIso: new Date().toISOString(),
-        };
-
-        return {
-          bundles: nextBundles,
-          verdicts: {
-            ...prev.verdicts,
-            [claimId]: { verdict, note: logEntry.note },
-          },
-          decisionLog: [logEntry, ...prev.decisionLog],
-        };
-      });
+  const setActiveRole = useCallback(
+    async (role: OperatorRole) => {
+      setRolePending(true);
+      try {
+        setActiveRoleState(await adapter.setRole(role));
+        setShellError(null);
+        return true;
+      } catch (error) {
+        setShellError(`Role switch failed: ${errorMessage(error)}`);
+        return false;
+      } finally {
+        setRolePending(false);
+      }
     },
-    []
+    [adapter]
   );
 
-  const resetSandbox = useCallback(() => {
-    const fresh = buildInitialQueue();
-    setState(fresh);
+  const resetSandbox = useCallback(async () => {
+    setResetPending(true);
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore
+      await adapter.resetSandbox();
+      await refresh();
+      setShellError(null);
+      return true;
+    } catch (error) {
+      setShellError(`Seed reset failed: ${errorMessage(error)}`);
+      return false;
+    } finally {
+      setResetPending(false);
     }
-  }, []);
+  }, [adapter, refresh]);
 
-  const items: AuditedQueueItem[] = useMemo(() => {
-    return state.bundles.map((bundle) => {
-      const report = auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER);
-      const saved = state.verdicts[bundle.claim.claimId];
-      const defaultVerdict: AuditVerdictStatus =
-        report.tier.code === "FAST_TRACK" ? "APPROVED_FAST_TRACK" : "PENDING_REVIEW";
-      return {
-        bundle,
-        report,
-        verdict: saved?.verdict ?? defaultVerdict,
-        verdictNote: saved?.note,
-      };
-    });
-  }, [state.bundles, state.verdicts]);
+  const submitClaim = useCallback(
+    async (bundle: ClaimBundle, coderNote: string) => {
+      const outcome = await adapter.submitClaim(bundle, coderNote);
+      await refresh();
+      return outcome;
+    },
+    [adapter, refresh]
+  );
+
+  const recordAuditorVerdict = useCallback(
+    async (claimId: string, verdict: AdjudicationVerdict, note: string) => {
+      await adapter.recordVerdict(claimId, verdict, note);
+      await refresh();
+    },
+    [adapter, refresh]
+  );
+
+  const exportAuditCsv = useCallback(async () => {
+    const { blob, filename } = await adapter.exportAuditCsv();
+    downloadBlob(blob, filename);
+    return filename;
+  }, [adapter]);
+
+  const previewClaim = useCallback(
+    (bundle: ClaimBundle, useGeminiExtractor: boolean, signal?: AbortSignal) =>
+      adapter.previewClaim(bundle, useGeminiExtractor, signal),
+    [adapter]
+  );
+
+  const dismissShellError = useCallback(() => setShellError(null), []);
 
   const value = useMemo<SandboxContextValue>(
     () => ({
-      isHydrated,
-      items,
-      decisionLog: state.decisionLog,
+      mode: adapter.mode,
+      status,
+      loadError,
+      shellError,
+      dismissShellError,
+      syncStatus,
+      retry,
+      items: snapshot?.items ?? [],
+      metrics: snapshot?.metrics ?? null,
+      decisionLog: snapshot?.decisionLog ?? [],
       activeRole,
+      rolePending,
       setActiveRole,
-      updateClaimBundle,
-      recordAuditorVerdict,
+      resetPending,
       resetSandbox,
+      previewClaim,
+      submitClaim,
+      recordAuditorVerdict,
+      exportAuditCsv,
     }),
     [
-      isHydrated,
-      items,
-      state.decisionLog,
+      adapter.mode,
+      status,
+      loadError,
+      shellError,
+      dismissShellError,
+      syncStatus,
+      retry,
+      snapshot,
       activeRole,
+      rolePending,
       setActiveRole,
-      updateClaimBundle,
-      recordAuditorVerdict,
+      resetPending,
       resetSandbox,
+      previewClaim,
+      submitClaim,
+      recordAuditorVerdict,
+      exportAuditCsv,
     ]
   );
 

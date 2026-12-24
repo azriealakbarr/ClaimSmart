@@ -1,5 +1,6 @@
 import type { NextResponse } from "next/server";
 import { ApiRoleSchema, type ApiRole, type Session } from "@/lib/api/schemas";
+import { SESSION_PROFILES } from "@/lib/api/session-profiles";
 import { ApiError } from "@/lib/server/http";
 
 const ROLE_COOKIE = "claimsmart_role";
@@ -7,27 +8,6 @@ const ROLE_HEADER = "x-demo-role";
 
 /** Least-privileged role for visitors who have not picked an operator yet. */
 const DEFAULT_ROLE: ApiRole = "coder";
-
-const SESSION_PROFILES: Record<ApiRole, Session> = {
-  coder: {
-    actorName: "HC · Hospital Coder",
-    role: "coder",
-    facilityId: "FAC-METRO-01",
-    facilityName: "Metro General Hospital",
-  },
-  auditor: {
-    actorName: "PA · Payer Verifier",
-    role: "auditor",
-    facilityId: "PAYER-NHP",
-    facilityName: "National Health Plan",
-  },
-  admin: {
-    actorName: "Sandbox Administrator",
-    role: "admin",
-    facilityId: "SANDBOX",
-    facilityName: "Simulated FHIR Sandbox",
-  },
-};
 
 function readCookie(request: Request, name: string): string | null {
   const header = request.headers.get("cookie");
