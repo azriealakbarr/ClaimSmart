@@ -15,7 +15,7 @@ import { runCrossClaimEngine, type CrossClaimTimelineEntry } from "@/lib/engine/
 import { runDurEngine, type DurAlertItem } from "@/lib/engine/dur-engine";
 import { getRiskTierMeta, type RiskTierMeta } from "@/lib/engine/risk-tiers";
 
-const CLAIMSMART_ENGINE_VERSION = "claimsmart-rules-1.0.0";
+export const CLAIMSMART_ENGINE_VERSION = "claimsmart-rules-1.0.0";
 
 export interface ExplainableAuditReport {
   claimId: string;
@@ -70,16 +70,16 @@ export function auditClaimBundle(
 
   const suggestedFix: SuggestedClinicalFix | null = canSuggestFix
     ? {
-        summary: [
+        summary: `${[
           mod1.unsubstantiatedUpgrades.length > 0
-            ? `Remove unsubstantiated upgrade code(s) ${mod1.unsubstantiatedUpgrades.join(", ")} and align DRG to ${bundle.claim.baseDrgCode} ($${bundle.claim.baseTariffUsd.toLocaleString("en-US")})`
+            ? `${mod1.unsubstantiatedUpgrades.join(", ")} not supported by documented clinical indicators; base tier is ${bundle.claim.baseDrgCode} ($${bundle.claim.baseTariffUsd.toLocaleString("en-US")})`
             : null,
           mod3.flaggedIngredients.length > 0
-            ? `Hold/adjust flagged DUR prescription(s): ${mod3.flaggedIngredients.join(", ")}`
+            ? `DUR flagged ${mod3.flaggedIngredients.join(", ")}`
             : null,
         ]
           .filter(Boolean)
-          .join("; "),
+          .join(". ")}.`,
         removeConditionIcd10Codes: mod1.unsubstantiatedUpgrades,
         removeMedicationIngredients: mod3.flaggedIngredients,
         targetDrgCode:
@@ -120,6 +120,19 @@ export function auditClaimBundle(
   };
 }
 
+/** Action label for a suggested fix, e.g. "Align to DRG-392 ($680)" or "Hold ketorolac". */
+export function fixActionLabel(fix: SuggestedClinicalFix, currentDrgCode: string): string {
+  const parts: string[] = [];
+  if (fix.targetDrgCode !== currentDrgCode) {
+    parts.push(`Align to ${fix.targetDrgCode} ($${fix.targetTariffUsd.toLocaleString("en-US")})`);
+  }
+  if (fix.removeMedicationIngredients.length > 0) {
+    parts.push(`hold ${fix.removeMedicationIngredients.join(", ")}`);
+  }
+  const label = parts.join(" + ");
+  return label ? `${label.charAt(0).toUpperCase()}${label.slice(1)}` : "Apply alignment";
+}
+
 export function applySuggestedClinicalFix(
   bundle: ClaimBundle,
   fix: SuggestedClinicalFix
@@ -136,7 +149,10 @@ export function applySuggestedClinicalFix(
     claim: {
       ...bundle.claim,
       drgCode: fix.targetDrgCode,
-      drgTitle: `${fix.targetDrgCode} (Clinically Aligned Base Tier)`,
+      drgTitle:
+        fix.targetDrgCode === bundle.claim.drgCode
+          ? bundle.claim.drgTitle
+          : `${fix.targetDrgCode} · aligned base tier`,
       claimedTariffUsd: fix.targetTariffUsd,
     },
     conditions: nextConditions,

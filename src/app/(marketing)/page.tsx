@@ -3,7 +3,6 @@
 import Link from "next/link";
 import React, { useMemo, useState } from "react";
 import {
-  AlertTriangle,
   CheckCircle2,
   FileCheck2,
   GitCompareArrows,
@@ -11,43 +10,85 @@ import {
   ShieldCheck,
   Stethoscope,
 } from "lucide-react";
-import { SimulatedSandboxBadge } from "@/components/shell/site-header";
+import { SimulatedSandboxBadge } from "@/components/shell/sandbox-badge";
 import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
-import { applySuggestedClinicalFix, auditClaimBundle } from "@/lib/engine/audit-claim";
+import {
+  applySuggestedClinicalFix,
+  auditClaimBundle,
+  fixActionLabel,
+} from "@/lib/engine/audit-claim";
+import { workspaceTitle } from "@/lib/nav";
 
-const HERO_DEMO_IDS = ["CLM-2026-0104", "CLM-2026-0109", "CLM-2026-0115"] as const;
+const HERO_SCENARIOS = [
+  { claimId: "CLM-2026-0104", tag: "Upcoding" },
+  { claimId: "CLM-2026-0109", tag: "Overlap + DUR" },
+  { claimId: "CLM-2026-0115", tag: "DDI + readmit" },
+] as const;
 
 const FHIR_PIPELINE_STEPS = [
   {
     resource: "Composition",
-    role: "Discharge Summary Narrative",
-    extractedField: "Hemodynamic stability assertions, negation of shock, clinical course quotes",
-    consumerEngine: "Module 1: Clinical Lexicon & Evidence Matcher",
+    role: "Discharge summary",
+    extractedField: "Stability statements, negated shock, quoted clinical course",
+    consumerEngine: "Module 1 · Clinical lexicon",
   },
   {
     resource: "Observation",
-    role: "Objective Vitals & Labs",
+    role: "Vitals and labs",
     extractedField: "Systolic BP, MAP, heart rate, temperature, WBC, serum lactate, SpO2",
-    consumerEngine: "Module 1: ICD-10 Severity Rubric Verifier",
+    consumerEngine: "Module 1 · ICD-10 severity rubric",
   },
   {
     resource: "Procedure",
-    role: "Documented Interventions",
-    extractedField: "Crystalloid resuscitation bolus volume (mL), vasopressors, chest imaging",
-    consumerEngine: "Module 1: DRG Upgrade Substantiation Check",
+    role: "Interventions",
+    extractedField: "Crystalloid bolus volume (mL), vasopressors, chest imaging",
+    consumerEngine: "Module 1 · DRG upgrade check",
   },
   {
     resource: "Encounter + Patient",
-    role: "Salted SHA-256 Episode Index",
-    extractedField: "Irreversible patient pseudonym token + facility ID + admission date interval",
-    consumerEngine: "Module 2: Cross-Claim Overlap & Unbundling Graph",
+    role: "Episode index",
+    extractedField: "Salted SHA-256 patient token, facility, admit and discharge dates",
+    consumerEngine: "Module 2 · Cross-claim overlap",
   },
   {
     resource: "MedicationRequest",
-    role: "Point-of-Care Prescriptions",
-    extractedField: "Active generic ingredient, daily mg dose, days supply, cross-clinic active fills",
-    consumerEngine: "Module 3: HIRA-Style Real-Time DUR Engine",
+    role: "Prescriptions",
+    extractedField: "Ingredient, daily dose, days supply, active fills at other facilities",
+    consumerEngine: "Module 3 · HIRA-style DUR",
+  },
+] as const;
+
+const COMPARISON_ROWS = [
+  {
+    check: "Timing",
+    scrubber: "Before submission, format only",
+    postPayment: "After payment",
+    claimSmart: "Before submission, under 20 ms",
+  },
+  {
+    check: "Upcoding",
+    scrubber: "Any valid ICD-10 code passes",
+    postPayment: "Manual chart review on a sample",
+    claimSmart: "Upgrade checked against vitals, labs, and procedures",
+  },
+  {
+    check: "Cross-facility overlap",
+    scrubber: "One hospital's data only",
+    postPayment: "Batch reconciliation",
+    claimSmart: "Shared pseudonym token, date-range overlap",
+  },
+  {
+    check: "Prescriptions",
+    scrubber: "Not checked",
+    postPayment: "Utilization reports",
+    claimSmart: "Duplicate fill, quota, and interaction alerts at prescribing",
+  },
+  {
+    check: "Disputes",
+    scrubber: "Edit codes",
+    postPayment: "Record requests after payment",
+    claimSmart: "FHIR evidence trail and addendum request",
   },
 ] as const;
 
@@ -56,17 +97,23 @@ export default function HomePage() {
   const [previewAligned, setPreviewAligned] = useState<boolean>(false);
   const [selectedResourceIdx, setSelectedResourceIdx] = useState<number>(1);
 
-  const activeBundle = useMemo(() => {
-    const base =
+  const baseBundle = useMemo(
+    () =>
       GOLDEN_CLAIM_BUNDLES.find((b) => b.claim.claimId === selectedClaimId) ??
-      GOLDEN_CLAIM_BUNDLES[0];
-    if (!base) return null;
-    if (!previewAligned) return base;
+      GOLDEN_CLAIM_BUNDLES[0] ??
+      null,
+    [selectedClaimId]
+  );
 
-    const initialReport = auditClaimBundle(base, HISTORICAL_CLAIM_LEDGER);
-    if (!initialReport.suggestedFix) return base;
-    return applySuggestedClinicalFix(base, initialReport.suggestedFix);
-  }, [selectedClaimId, previewAligned]);
+  const baseReport = useMemo(
+    () => (baseBundle ? auditClaimBundle(baseBundle, HISTORICAL_CLAIM_LEDGER) : null),
+    [baseBundle]
+  );
+
+  const activeBundle = useMemo(() => {
+    if (!baseBundle || !baseReport?.suggestedFix || !previewAligned) return baseBundle;
+    return applySuggestedClinicalFix(baseBundle, baseReport.suggestedFix);
+  }, [baseBundle, baseReport, previewAligned]);
 
   const activeReport = useMemo(() => {
     if (!activeBundle) return null;
@@ -74,10 +121,14 @@ export default function HomePage() {
   }, [activeBundle]);
 
   const selectedPipelineStep = FHIR_PIPELINE_STEPS[selectedResourceIdx] ?? FHIR_PIPELINE_STEPS[0];
+  const previewFix =
+    baseReport?.suggestedFix && baseBundle && selectedClaimId !== "CLM-2026-0109"
+      ? fixActionLabel(baseReport.suggestedFix, baseBundle.claim.drgCode)
+      : null;
 
   return (
     <div className="space-y-16 pb-16 pt-8 sm:space-y-24 sm:pt-12">
-      {/* Section 1: Asymmetric 7/5 Split Editorial Dossier Hero */}
+      {/* Section 1: Asymmetric 7/5 split editorial hero + live dossier */}
       <section aria-labelledby="hero-heading" className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="space-y-6 lg:col-span-7">
@@ -91,7 +142,7 @@ export default function HomePage() {
                   borderRadius: "var(--radius-xs)",
                 }}
               >
-                HL7 FHIR R4 · Pre-Payment Audit &amp; DUR
+                HL7 FHIR R4 · Pre-payment audit · DUR
               </span>
             </div>
 
@@ -99,19 +150,18 @@ export default function HomePage() {
               id="hero-heading"
               className="font-serif-editorial text-4xl font-semibold tracking-tight sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]"
             >
-              Catch clinical upcoding and prescription conflicts before claims leave the hospital.
+              Catch upcoding and prescription conflicts before the claim leaves the hospital.
             </h1>
 
             <p
               className="max-w-2xl text-base leading-relaxed sm:text-lg"
               style={{ color: "var(--text-muted)" }}
             >
-              Legacy claim scrubbers only check whether administrative fields are non-empty, while
-              payer audits chase anomalies weeks after payout. ClaimSmart validates{" "}
-              <strong style={{ color: "var(--text-primary)" }}>HL7 FHIR R4</strong> vitals,
-              procedures, cross-facility timelines, and point-of-care prescriptions in under 20
-              milliseconds so clean claims fast-track and unsubstantiated DRG upgrades stop at Tier
-              1.
+              Claim scrubbers validate code formats. Post-payment audits find unsupported DRGs
+              after the money has moved. ClaimSmart checks billed diagnoses, DRG tiers, and
+              prescriptions against the{" "}
+              <strong style={{ color: "var(--text-primary)" }}>HL7 FHIR R4</strong> evidence in
+              the same bundle, before submission.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -125,7 +175,7 @@ export default function HomePage() {
                 }}
               >
                 <Stethoscope className="h-4 w-4" aria-hidden="true" />
-                <span>Audit Claim in Tier 1 Coder</span>
+                <span>Open {workspaceTitle("/coder")}</span>
               </Link>
 
               <Link
@@ -139,39 +189,38 @@ export default function HomePage() {
                 }}
               >
                 <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-                <span>Inspect Tier 2 Payer Queue</span>
+                <span>Open {workspaceTitle("/auditor")}</span>
               </Link>
             </div>
 
-            {/* Grounded Academic & Regulatory Citations (Zero Fabricated Numbers) */}
+            {/* Cited benchmarks only (no fabricated figures) */}
             <dl
               className="grid grid-cols-1 gap-4 border-t pt-6 sm:grid-cols-2"
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <div className="space-y-1">
                 <dt className="font-mono-code text-xs font-semibold" style={{ color: "var(--accent-primary)" }}>
-                  WHO &amp; OECD HEALTH FINANCING REPORTS
+                  OECD, TACKLING WASTEFUL SPENDING ON HEALTH (2017)
                 </dt>
                 <dd className="text-sm leading-snug" style={{ color: "var(--text-muted)" }}>
-                  Roughly <strong style={{ color: "var(--text-primary)" }}>6% to 10%</strong> of
-                  global healthcare expenditure is attributed to billing anomalies, administrative
-                  friction, and inappropriate utilization.
+                  Losses to fraud and error average about{" "}
+                  <strong style={{ color: "var(--text-primary)" }}>6%</strong> of health
+                  spending.
                 </dd>
               </div>
               <div className="space-y-1">
                 <dt className="font-mono-code text-xs font-semibold" style={{ color: "var(--accent-primary)" }}>
-                  HIRA BENCHMARK (LEE ET AL., 2021)
+                  HIRA DUR, SOUTH KOREA (LEE ET AL., 2021)
                 </dt>
                 <dd className="text-sm leading-snug" style={{ color: "var(--text-muted)" }}>
-                  South Korea&apos;s nationwide real-time Drug Utilization Review checks
-                  prescriptions at point-of-care to prevent cross-clinic duplication and
-                  contraindications.
+                  Each prescription is checked against the patient&apos;s fills at every clinic
+                  at the point of prescribing.
                 </dd>
               </div>
             </dl>
           </div>
 
-          {/* Right 5 Cols: Live Interactive Pre-Audit Dossier Sheet */}
+          {/* Right 5 cols: pre-audit dossier sheet */}
           <div
             className="border p-5 sm:p-6 lg:col-span-5"
             style={{
@@ -183,50 +232,39 @@ export default function HomePage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: "var(--border-subtle)" }}>
               <span className="font-mono-code text-xs font-bold uppercase tracking-wide">
-                Live FHIR Pre-Audit Dossier
+                Pre-audit dossier
               </span>
               <span className="font-mono-code text-xs" style={{ color: "var(--text-muted)" }}>
-                Deterministic Engine v1.0
+                {activeReport?.engineVersion}
               </span>
             </div>
 
-            {/* Scenario selector buttons */}
-            <div className="mt-3">
-              <p className="mb-1.5 text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                1. Pick a simulated claim bundle:
-              </p>
-              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Sample claim scenarios">
-                {HERO_DEMO_IDS.map((id) => {
-                  const active = selectedClaimId === id;
-                  const shortTag =
-                    id === "CLM-2026-0104"
-                      ? "Upcoding"
-                      : id === "CLM-2026-0109"
-                      ? "Overlap + DUR"
-                      : "Drug Clash";
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedClaimId(id);
-                        setPreviewAligned(false);
-                      }}
-                      aria-pressed={active}
-                      className="dossier-transition flex min-h-[44px] flex-col items-start justify-center border px-2.5 py-1.5 text-left"
-                      style={{
-                        borderRadius: "var(--radius-xs)",
-                        backgroundColor: active ? "var(--accent-soft)" : "var(--bg-subtle)",
-                        borderColor: active ? "var(--accent-primary)" : "var(--border-subtle)",
-                        color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
-                      }}
-                    >
-                      <span className="font-mono-code text-[11px] font-bold">{id.slice(-4)}</span>
-                      <span className="text-[11px] font-medium leading-tight">{shortTag}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="mt-3 grid grid-cols-3 gap-1.5" role="group" aria-label="Sample claim">
+              {HERO_SCENARIOS.map(({ claimId, tag }) => {
+                const active = selectedClaimId === claimId;
+                return (
+                  <button
+                    key={claimId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedClaimId(claimId);
+                      setPreviewAligned(false);
+                    }}
+                    aria-pressed={active}
+                    aria-label={`${claimId}, ${tag}`}
+                    className="dossier-transition flex min-h-[44px] flex-col items-start justify-center border px-2.5 py-1.5 text-left"
+                    style={{
+                      borderRadius: "var(--radius-xs)",
+                      backgroundColor: active ? "var(--accent-soft)" : "var(--bg-subtle)",
+                      borderColor: active ? "var(--accent-primary)" : "var(--border-subtle)",
+                      color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
+                    }}
+                  >
+                    <span className="font-mono-code text-[11px] font-bold">{claimId.slice(-4)}</span>
+                    <span className="text-[11px] font-medium leading-tight">{tag}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {activeBundle && activeReport ? (
@@ -258,7 +296,7 @@ export default function HomePage() {
                 >
                   <div>
                     <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                      Claimed DRG Tariff
+                      Billed <span className="font-mono-code">{activeBundle.claim.drgCode}</span>
                     </span>
                     <p className="tabular-nums text-xl font-bold">
                       ${activeBundle.claim.claimedTariffUsd.toLocaleString("en-US")}
@@ -266,7 +304,7 @@ export default function HomePage() {
                   </div>
                   <div>
                     <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                      Substantiated Base Tier
+                      Base <span className="font-mono-code">{activeBundle.claim.baseDrgCode}</span>
                     </span>
                     <p className="tabular-nums text-xl font-bold">
                       ${activeBundle.claim.baseTariffUsd.toLocaleString("en-US")}
@@ -274,7 +312,6 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                {/* Findings preview */}
                 <div className="space-y-2">
                   {activeReport.findings.length === 0 ? (
                     <div
@@ -288,11 +325,8 @@ export default function HomePage() {
                     >
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <div>
-                        <p className="font-bold">Clinically Substantiated for Straight-Through Payment</p>
-                        <p className="mt-0.5">
-                           Claimed diagnoses and prescriptions align with FHIR R4 observations and
-                          formulary ceilings.
-                        </p>
+                        <p className="font-bold">No findings</p>
+                        <p className="mt-0.5">Route: {activeReport.tier.gatekeeperAction}.</p>
                       </div>
                     </div>
                   ) : (
@@ -328,12 +362,12 @@ export default function HomePage() {
                   )}
                 </div>
 
-                {/* Interactive Before vs After Fix Toggle */}
-                {(activeReport.suggestedFix || previewAligned) && selectedClaimId !== "CLM-2026-0109" ? (
+                {previewFix ? (
                   <div className="pt-1">
                     <button
                       type="button"
                       onClick={() => setPreviewAligned((v) => !v)}
+                      aria-pressed={previewAligned}
                       className="dossier-transition flex min-h-[44px] w-full items-center justify-center gap-2 border px-4 py-2 text-xs font-bold"
                       style={{
                         borderRadius: "var(--radius-sm)",
@@ -342,11 +376,7 @@ export default function HomePage() {
                         color: previewAligned ? "var(--text-primary)" : "var(--accent-on-soft)",
                       }}
                     >
-                      <span>
-                        {previewAligned
-                          ? "Revert to Original Unfixed Claim"
-                          : "Preview Tier 1 Pre-Submission Alignment"}
-                      </span>
+                      <span>{previewAligned ? "Show as billed" : `Preview: ${previewFix}`}</span>
                     </button>
                   </div>
                 ) : null}
@@ -356,11 +386,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Section 2: Full-Width Horizontal FHIR-to-Engine Interoperability Strip */}
+      {/* Section 2: Horizontal FHIR-to-engine strip */}
       <section
         id="fhir-pipeline"
         aria-labelledby="pipeline-heading"
-        className="border-y py-14"
+        className="scroll-mt-20 border-y py-14"
         style={{
           backgroundColor: "var(--bg-surface)",
           borderColor: "var(--border-subtle)",
@@ -369,22 +399,20 @@ export default function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="max-w-3xl space-y-2">
             <p className="font-mono-code text-xs font-bold uppercase" style={{ color: "var(--accent-primary)" }}>
-              Vendor-Agnostic Interoperability
+              HL7 FHIR R4 input
             </p>
             <h2 id="pipeline-heading" className="font-serif-editorial text-3xl font-semibold">
-              Five HL7 FHIR R4 resources feed three deterministic audit engines.
+              Five FHIR R4 resources feed three deterministic rule engines.
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
-              Instead of scraping hospital-specific SQL schemas, ClaimSmart consumes canonical FHIR
-              R4 JSON bundles. Select any resource below to inspect what the engine extracts and
-              verifies.
+              Standard FHIR R4 bundles in, no hospital-specific database access.
             </p>
           </div>
 
           <div
             className="mt-8 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5"
             role="tablist"
-            aria-label="HL7 FHIR R4 Resource Pipeline"
+            aria-label="FHIR R4 resources"
           >
             {FHIR_PIPELINE_STEPS.map((step, idx) => {
               const selected = idx === selectedResourceIdx;
@@ -424,7 +452,7 @@ export default function HomePage() {
             >
               <div>
                 <span className="font-mono-code text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                  FHIR R4 RESOURCE
+                  RESOURCE
                 </span>
                 <p className="font-mono-code mt-1 text-base font-bold">{selectedPipelineStep.resource}</p>
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
@@ -433,14 +461,14 @@ export default function HomePage() {
               </div>
               <div>
                 <span className="font-mono-code text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                  EXTRACTED CLINICAL EVIDENCE
+                  FIELDS READ
                 </span>
                 <p className="mt-1 text-sm font-medium">{selectedPipelineStep.extractedField}</p>
               </div>
               <div className="flex flex-col justify-between gap-3">
                 <div>
                   <span className="font-mono-code text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                    CONSUMING DETERMINISTIC ENGINE
+                    CHECKED BY
                   </span>
                   <p className="mt-1 text-sm font-bold" style={{ color: "var(--accent-primary)" }}>
                     {selectedPipelineStep.consumerEngine}
@@ -448,10 +476,10 @@ export default function HomePage() {
                 </div>
                 <Link
                   href="/fhir-inspector"
-                  className="font-mono-code text-xs font-bold underline underline-offset-4"
+                  className="font-mono-code inline-flex min-h-[44px] items-center text-xs font-bold underline underline-offset-4 lg:min-h-0"
                   style={{ color: "var(--accent-primary)" }}
                 >
-                  Validate raw FHIR JSON in Inspector
+                  Open in {workspaceTitle("/fhir-inspector")}
                 </Link>
               </div>
             </div>
@@ -459,37 +487,39 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Section 3: Asymmetric 4/8 Sticky Comparative Ledger */}
-      <section aria-labelledby="comparison-heading" className="mx-auto max-w-7xl px-4 sm:px-6">
+      {/* Section 3: Asymmetric 4/8 routing ledger */}
+      <section
+        id="routing"
+        aria-labelledby="routing-heading"
+        className="mx-auto max-w-7xl scroll-mt-20 px-4 sm:px-6"
+      >
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-4">
             <p className="font-mono-code text-xs font-bold uppercase" style={{ color: "var(--accent-primary)" }}>
-              Why Prospective DRG Needs Pre-Audit
+              Routing
             </p>
-            <h2 id="comparison-heading" className="font-serif-editorial text-3xl font-semibold">
-              Two-tier human-in-the-loop oversight, zero black-box denials.
+            <h2 id="routing-heading" className="font-serif-editorial text-3xl font-semibold">
+              Two human checkpoints. No automatic denials.
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
-              An uncalibrated chat prompt should never unilaterally reject patient reimbursement.
-              ClaimSmart separates structured clinical extraction from deterministic rubric
-              evaluation: clean claims (`&lt; 20`) move directly to payment, coders fix honest
-              documentation gaps at Tier 1, and auditors receive exact FHIR line references at Tier
-              2.
+              The risk index routes each claim; a person makes the call. Clean claims go straight
+              to payment, documentation gaps return to the casemix desk, and unsupported upgrades
+              pend for payer review with the FHIR evidence attached.
             </p>
-            <div className="space-y-2.5 pt-2 text-xs">
-              <div className="flex items-center gap-2">
+            <ul className="space-y-2.5 pt-2 text-xs">
+              <li className="flex items-center gap-2">
                 <GitCompareArrows className="h-4 w-4 shrink-0" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
-                <span>Module 1 + 2: Clinical-Code Matcher &amp; Cross-Facility Overlap</span>
-              </div>
-              <div className="flex items-center gap-2">
+                <span>Modules 1 and 2: clinical-code matcher, cross-facility overlap</span>
+              </li>
+              <li className="flex items-center gap-2">
                 <Pill className="h-4 w-4 shrink-0" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
-                <span>Module 3: HIRA-Inspired Point-of-Care Drug Utilization Review</span>
-              </div>
-              <div className="flex items-center gap-2">
+                <span>Module 3: HIRA-style point-of-care DUR</span>
+              </li>
+              <li className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
-                <span>Privacy Gate: Salted SHA-256 Patient ID Pseudonymization</span>
-              </div>
-            </div>
+                <span>Privacy gate: salted SHA-256 patient pseudonyms</span>
+              </li>
+            </ul>
           </div>
 
           <div className="lg:col-span-8">
@@ -511,78 +541,27 @@ export default function HomePage() {
                       color: "var(--text-muted)",
                     }}
                   >
-                    <th className="px-4 py-3 font-semibold">Audit Dimension</th>
-                    <th className="px-4 py-3 font-semibold">Legacy Field Scrubbers</th>
-                    <th className="px-4 py-3 font-semibold">Post-Payment Sampling</th>
-                    <th
-                      className="px-4 py-3 font-bold"
-                      style={{ color: "var(--accent-primary)" }}
-                    >
-                      ClaimSmart (FHIR + DUR)
+                    <th scope="col" className="px-4 py-3 font-semibold">Check</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Claim scrubber</th>
+                    <th scope="col" className="px-4 py-3 font-semibold">Post-payment audit</th>
+                    <th scope="col" className="px-4 py-3 font-bold" style={{ color: "var(--accent-primary)" }}>
+                      ClaimSmart
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
-                  <tr>
-                    <td className="px-4 py-3.5 font-semibold">Intervention Timing</td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Pre-submit syntax only
-                    </td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Weeks/months post-payout
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold">
-                      Real-time pre-payment (&lt; 50 ms)
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3.5 font-semibold">Upcoding Substantiation</td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Passes if ICD-10 format is valid
-                    </td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Manual chart review on &lt; 5% sample
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold">
-                      100% checked against FHIR vitals, labs &amp; procedures
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3.5 font-semibold">Cross-Hospital Overlap</td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Single-hospital silo
-                    </td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Delayed batch reconciliation
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold">
-                      Salted SHA-256 pseudonym timeline overlap check
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3.5 font-semibold">Prescription DUR</td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Not evaluated
-                    </td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Retrospective utilization report
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold">
-                      Point-of-care duplicate fill, quota &amp; interaction alert
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-3.5 font-semibold">Dispute Resolution</td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      Generic error codes
-                    </td>
-                    <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
-                      7 to 14+ day back-and-forth dispute
-                    </td>
-                    <td className="px-4 py-3.5 font-semibold">
-                      Structured FHIR resource evidence trail + coder rebuttal
-                    </td>
-                  </tr>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.check}>
+                      <th scope="row" className="px-4 py-3.5 font-semibold">{row.check}</th>
+                      <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
+                        {row.scrubber}
+                      </td>
+                      <td className="px-4 py-3.5" style={{ color: "var(--text-muted)" }}>
+                        {row.postPayment}
+                      </td>
+                      <td className="px-4 py-3.5 font-semibold">{row.claimSmart}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -595,35 +574,32 @@ export default function HomePage() {
                 backgroundColor: "var(--bg-surface)",
               }}
             >
-              <div className="flex items-center gap-2.5 text-xs">
-                <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "var(--tier-warn-fg)" }} aria-hidden="true" />
-                <span>
-                  Want to test live vital-sign edits, add conflicting drugs, or run schema checks?
-                </span>
-              </div>
+              <p className="font-mono-code text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                {GOLDEN_CLAIM_BUNDLES.length} SYNTHETIC CLAIMS · 3 RULE ENGINES · FHIR R4 SCHEMA
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Link
                   href="/coder"
-                  className="dossier-transition inline-flex min-h-[38px] items-center px-3.5 py-1.5 text-xs font-bold"
+                  className="dossier-transition inline-flex min-h-[44px] items-center px-3.5 py-1.5 text-xs font-bold"
                   style={{
-                    borderRadius: "var(--radius-xs)",
+                    borderRadius: "var(--radius-sm)",
                     backgroundColor: "var(--accent-primary)",
                     color: "var(--accent-on-primary)",
                   }}
                 >
-                  Launch Coder &amp; DUR Workbench
+                  Open {workspaceTitle("/coder")}
                 </Link>
                 <Link
                   href="/fhir-inspector"
-                  className="dossier-transition inline-flex min-h-[38px] items-center border px-3.5 py-1.5 text-xs font-bold"
+                  className="dossier-transition inline-flex min-h-[44px] items-center border px-3.5 py-1.5 text-xs font-bold"
                   style={{
-                    borderRadius: "var(--radius-xs)",
+                    borderRadius: "var(--radius-sm)",
                     borderColor: "var(--border-strong)",
                     backgroundColor: "var(--bg-subtle)",
                     color: "var(--text-primary)",
                   }}
                 >
-                  Open FHIR R4 Inspector
+                  Open {workspaceTitle("/fhir-inspector")}
                 </Link>
               </div>
             </div>

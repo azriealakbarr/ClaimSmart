@@ -2,33 +2,39 @@
 
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCode2, ShieldCheck } from "lucide-react";
-import { SimulatedSandboxBadge } from "@/components/shell/site-header";
 import { RiskTierBadge } from "@/components/ui/risk-badge";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
 import { auditClaimBundle, type ExplainableAuditReport } from "@/lib/engine/audit-claim";
-import { ClaimBundleSchema } from "@/lib/fhir/schemas";
+import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
 import { DEFAULT_SANDBOX_SALT, pseudonymizePatientId } from "@/lib/privacy/pseudonymize";
 
-export default function FhirInspectorPage() {
+type ValidationState =
+  | { kind: "VALID"; report: ExplainableAuditReport; resourceSummary: string }
+  | { kind: "ERROR"; issues: string[] }
+  | { kind: "EMPTY" };
+
+function summarizeResources(bundle: ClaimBundle): string {
+  return `${bundle.conditions.length} Condition · ${bundle.observations.length} Observation · ${bundle.procedures.length} Procedure · ${bundle.medicationRequests.length} MedicationRequest · 1 Composition`;
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+export function FhirInspector() {
   const [rawJson, setRawJson] = useState<string>(() =>
     JSON.stringify(GOLDEN_CLAIM_BUNDLES[0], null, 2)
   );
-  const [validationState, setValidationState] = useState<
-    | { kind: "VALID"; report: ExplainableAuditReport; resourceSummary: string }
-    | { kind: "ERROR"; issues: string[] }
-    | { kind: "EMPTY" }
-  >(() => {
+  const [validationState, setValidationState] = useState<ValidationState>(() => {
     const first = GOLDEN_CLAIM_BUNDLES[0];
     if (!first) return { kind: "EMPTY" };
-    const report = auditClaimBundle(first, HISTORICAL_CLAIM_LEDGER);
     return {
       kind: "VALID",
-      report,
-      resourceSummary: `${first.conditions.length} Condition, ${first.observations.length} Observation, ${first.procedures.length} Procedure, ${first.medicationRequests.length} MedicationRequest, 1 Composition`,
+      report: auditClaimBundle(first, HISTORICAL_CLAIM_LEDGER),
+      resourceSummary: summarizeResources(first),
     };
   });
 
-  // SHA-256 Privacy Pseudonymizer Playground
   const [sampleNationalId, setSampleNationalId] = useState<string>("SIM-ID-77201944");
   const [customSalt, setCustomSalt] = useState<string>(DEFAULT_SANDBOX_SALT);
 
@@ -36,6 +42,14 @@ export default function FhirInspectorPage() {
     if (!sampleNationalId.trim()) return null;
     return pseudonymizePatientId(sampleNationalId, customSalt);
   }, [sampleNationalId, customSalt]);
+
+  const ledgerMatches = pseudonymOutput
+    ? HISTORICAL_CLAIM_LEDGER.filter(
+        (h) =>
+          pseudonymizePatientId(h.patientNationalIdRaw, customSalt).fullHashHex ===
+          pseudonymOutput.fullHashHex
+      ).length
+    : 0;
 
   const runValidation = (inputText: string) => {
     if (!inputText.trim()) {
@@ -54,17 +68,15 @@ export default function FhirInspectorPage() {
         });
         return;
       }
-      const b = checked.data;
-      const report = auditClaimBundle(b, HISTORICAL_CLAIM_LEDGER);
       setValidationState({
         kind: "VALID",
-        report,
-        resourceSummary: `${b.conditions.length} Condition, ${b.observations.length} Observation, ${b.procedures.length} Procedure, ${b.medicationRequests.length} MedicationRequest, 1 Composition`,
+        report: auditClaimBundle(checked.data, HISTORICAL_CLAIM_LEDGER),
+        resourceSummary: summarizeResources(checked.data),
       });
     } catch (err) {
       setValidationState({
         kind: "ERROR",
-        issues: [err instanceof Error ? `JSON Syntax Error: ${err.message}` : "Invalid JSON syntax"],
+        issues: [err instanceof Error ? `JSON syntax: ${err.message}` : "JSON syntax: unreadable input"],
       });
     }
   };
@@ -77,7 +89,7 @@ export default function FhirInspectorPage() {
     runValidation(text);
   };
 
-  const handleInjectBrokenBundle = () => {
+  const handleLoadMalformed = () => {
     const broken = {
       resourceType: "Bundle",
       type: "collection",
@@ -98,34 +110,9 @@ export default function FhirInspectorPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
-      {/* Header */}
-      <div className="space-y-2 border-b pb-5" style={{ borderColor: "var(--border-subtle)" }}>
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="font-mono-code px-2 py-0.5 text-xs font-bold"
-            style={{
-              backgroundColor: "var(--accent-soft)",
-              color: "var(--accent-on-soft)",
-              borderRadius: "var(--radius-xs)",
-            }}
-          >
-            INTEROPERABILITY &amp; PRIVACY VERIFICATION
-          </span>
-          <SimulatedSandboxBadge />
-        </div>
-        <h1 className="font-serif-editorial text-3xl font-semibold">
-          HL7 FHIR R4 Schema Validator &amp; SHA-256 Privacy Inspector
-        </h1>
-        <p className="max-w-3xl text-sm" style={{ color: "var(--text-muted)" }}>
-          Inspect raw HL7 FHIR R4 JSON bundles, test strict Zod schema enforcement against
-          malformed payloads, and verify irreversible salted SHA-256 patient identifier
-          pseudonymization used for cross-facility claim matching.
-        </p>
-      </div>
-
+    <div className="space-y-6">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Left 7 Cols: Raw FHIR JSON Editor & Validator */}
+        {/* Left 7 cols: bundle JSON editor and schema validation */}
         <section
           aria-labelledby="fhir-validator-heading"
           className="space-y-4 border p-5 lg:col-span-7"
@@ -139,16 +126,20 @@ export default function FhirInspectorPage() {
             <div className="flex items-center gap-2">
               <FileCode2 className="h-4 w-4" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
               <h2 id="fhir-validator-heading" className="text-base font-bold">
-                HL7 FHIR R4 Bundle Payload
+                Bundle validation
               </h2>
+              <span className="font-mono-code text-[11px]" style={{ color: "var(--text-muted)" }}>
+                HL7 FHIR R4 · Zod
+              </span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Load bundle">
               {GOLDEN_CLAIM_BUNDLES.slice(0, 3).map((b) => (
                 <button
                   key={b.claim.claimId}
                   type="button"
                   onClick={() => handleLoadScenario(b.claim.claimId)}
-                  className="dossier-transition font-mono-code min-h-[36px] border px-2.5 py-1 text-xs font-bold"
+                  aria-label={`Load ${b.claim.claimId}`}
+                  className="dossier-transition font-mono-code min-h-[44px] border px-2.5 py-1 text-xs font-bold lg:min-h-[36px]"
                   style={{
                     borderRadius: "var(--radius-xs)",
                     borderColor: "var(--border-strong)",
@@ -160,8 +151,8 @@ export default function FhirInspectorPage() {
               ))}
               <button
                 type="button"
-                onClick={handleInjectBrokenBundle}
-                className="dossier-transition min-h-[36px] border px-2.5 py-1 text-xs font-bold"
+                onClick={handleLoadMalformed}
+                className="dossier-transition min-h-[44px] border px-2.5 py-1 text-xs font-bold lg:min-h-[36px]"
                 style={{
                   borderRadius: "var(--radius-xs)",
                   borderColor: "var(--tier-crit-fg)",
@@ -169,7 +160,7 @@ export default function FhirInspectorPage() {
                   color: "var(--tier-crit-fg)",
                 }}
               >
-                Test Invalid Schema
+                Malformed sample
               </button>
               <button
                 type="button"
@@ -177,7 +168,7 @@ export default function FhirInspectorPage() {
                   setRawJson("");
                   runValidation("");
                 }}
-                className="dossier-transition min-h-[36px] border px-2.5 py-1 text-xs font-semibold"
+                className="dossier-transition min-h-[44px] border px-2.5 py-1 text-xs font-semibold lg:min-h-[36px]"
                 style={{
                   borderRadius: "var(--radius-xs)",
                   borderColor: "var(--border-strong)",
@@ -190,9 +181,12 @@ export default function FhirInspectorPage() {
           </div>
 
           <div>
-            <label htmlFor="fhir-json-textarea" className="mb-1 block text-xs font-semibold">
-              Editable FHIR R4 Bundle JSON (Patient, Encounter, Condition, Observation, Procedure, MedicationRequest, Composition)
+            <label htmlFor="fhir-json-textarea" className="block text-xs font-semibold">
+              Bundle JSON
             </label>
+            <p className="font-mono-code mb-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+              Patient · Encounter · Condition · Observation · Procedure · MedicationRequest · Composition
+            </p>
             <textarea
               id="fhir-json-textarea"
               rows={18}
@@ -219,10 +213,9 @@ export default function FhirInspectorPage() {
               color: "var(--accent-on-primary)",
             }}
           >
-            Validate FHIR R4 Bundle &amp; Execute Audit
+            Validate and audit
           </button>
 
-          {/* Validation Output State (Valid / Error / Empty) */}
           {validationState.kind === "EMPTY" ? (
             <div
               className="border border-dashed p-4 text-xs"
@@ -232,8 +225,7 @@ export default function FhirInspectorPage() {
                 color: "var(--text-muted)",
               }}
             >
-              Payload editor is empty. Load one of the Golden FHIR presets above or paste a custom
-              HL7 FHIR R4 JSON bundle to validate.
+              Editor is empty. Paste a FHIR R4 bundle or load a sample claim.
             </div>
           ) : validationState.kind === "ERROR" ? (
             <div
@@ -248,9 +240,9 @@ export default function FhirInspectorPage() {
             >
               <div className="flex items-center gap-2 font-bold">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>FHIR R4 Schema Validation Failed ({validationState.issues.length} issue(s))</span>
+                <span>Schema rejected · {plural(validationState.issues.length, "issue")}</span>
               </div>
-              <ul className="font-mono-code list-inside list-disc space-y-1">
+              <ul className="font-mono-code list-inside list-disc space-y-1 break-words">
                 {validationState.issues.map((issue) => (
                   <li key={issue}>{issue}</li>
                 ))}
@@ -269,26 +261,28 @@ export default function FhirInspectorPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-bold" style={{ color: "var(--tier-fast-fg)" }}>
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Valid HL7 FHIR R4 Bundle ({validationState.report.rulesEvaluatedCount} checks evaluated)</span>
+                  <span>
+                    Schema valid · {plural(validationState.report.rulesEvaluatedCount, "rule")} evaluated
+                  </span>
                 </div>
                 <RiskTierBadge
                   tier={validationState.report.tier}
                   score={validationState.report.totalScore}
                 />
               </div>
-              <p style={{ color: "var(--text-muted)" }}>
-                Parsed Resources: <strong style={{ color: "var(--text-primary)" }}>{validationState.resourceSummary}</strong>
+              <p className="font-mono-code text-[11px]" style={{ color: "var(--text-primary)" }}>
+                {validationState.resourceSummary}
               </p>
-              <p className="font-mono-code text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Engine: {validationState.report.engineVersion} · Findings:{" "}
-                {validationState.report.findings.length} · Pseudonym:{" "}
+              <p className="font-mono-code break-all text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Rules {validationState.report.engineVersion} ·{" "}
+                {plural(validationState.report.findings.length, "finding")} ·{" "}
                 {validationState.report.patientPseudonymToken}
               </p>
             </div>
           )}
         </section>
 
-        {/* Right 5 Cols: Salted SHA-256 Privacy Pseudonymizer */}
+        {/* Right 5 cols: salted SHA-256 pseudonymization */}
         <section
           aria-labelledby="privacy-inspector-heading"
           className="space-y-4 border p-5 lg:col-span-5"
@@ -298,31 +292,31 @@ export default function FhirInspectorPage() {
             backgroundColor: "var(--bg-surface)",
           }}
         >
-          <div className="flex items-center gap-2 border-b pb-3" style={{ borderColor: "var(--border-subtle)" }}>
-            <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
-            <h2 id="privacy-inspector-heading" className="text-base font-bold">
-              Salted SHA-256 PII Pseudonymizer
-            </h2>
+          <div className="border-b pb-3" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent-primary)" }} aria-hidden="true" />
+              <h2 id="privacy-inspector-heading" className="text-base font-bold">
+                Patient pseudonymization
+              </h2>
+            </div>
+            <p className="font-mono-code mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+              SHA-256 (FIPS 180-4) · salt:ID to token · raw ID never indexed
+            </p>
           </div>
-
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
-            To detect cross-hospital inpatient overlaps and duplicate 30-day chronic refills without
-            sharing raw national identifiers across clinics, ClaimSmart hashes patient IDs using a
-            network-wide cryptographic salt (FIPS 180-4 SHA-256) prior to indexing.
-          </p>
 
           <div className="space-y-3">
             <div>
               <label htmlFor="raw-id-input" className="mb-1 block text-xs font-semibold">
-                Simulated Raw Patient National Identifier
+                National ID (synthetic)
               </label>
               <input
                 id="raw-id-input"
                 type="text"
                 value={sampleNationalId}
                 onChange={(e) => setSampleNationalId(e.target.value)}
-                placeholder="Enter synthetic ID (e.g. SIM-ID-77201944)"
-                className="font-mono-code min-h-[42px] w-full border px-3 py-2 text-xs"
+                placeholder="SIM-ID-77201944"
+                autoComplete="off"
+                className="font-mono-code min-h-[44px] w-full border px-3 py-2 text-xs"
                 style={{
                   borderRadius: "var(--radius-sm)",
                   borderColor: "var(--border-strong)",
@@ -333,14 +327,15 @@ export default function FhirInspectorPage() {
 
             <div>
               <label htmlFor="salt-input" className="mb-1 block text-xs font-semibold">
-                Network Pseudonymization Salt
+                Network salt
               </label>
               <input
                 id="salt-input"
                 type="text"
                 value={customSalt}
                 onChange={(e) => setCustomSalt(e.target.value)}
-                className="font-mono-code min-h-[42px] w-full border px-3 py-2 text-xs"
+                autoComplete="off"
+                className="font-mono-code min-h-[44px] w-full border px-3 py-2 text-xs"
                 style={{
                   borderRadius: "var(--radius-sm)",
                   borderColor: "var(--border-strong)",
@@ -351,7 +346,7 @@ export default function FhirInspectorPage() {
           </div>
 
           {pseudonymOutput ? (
-            <div
+            <dl
               className="space-y-2.5 border p-4 text-xs"
               style={{
                 borderRadius: "var(--radius-sm)",
@@ -360,35 +355,30 @@ export default function FhirInspectorPage() {
               }}
             >
               <div>
-                <span className="font-semibold" style={{ color: "var(--text-muted)" }}>
-                  Display Audit Token:
-                </span>
-                <p className="font-mono-code mt-0.5 text-sm font-bold" style={{ color: "var(--accent-primary)" }}>
+                <dt className="font-semibold" style={{ color: "var(--text-muted)" }}>
+                  Audit token
+                </dt>
+                <dd className="font-mono-code mt-0.5 text-sm font-bold" style={{ color: "var(--accent-primary)" }}>
                   {pseudonymOutput.token}
-                </p>
+                </dd>
               </div>
               <div>
-                <span className="font-semibold" style={{ color: "var(--text-muted)" }}>
-                  Full 256-Bit SHA-256 Digest (Cross-Claim Key):
-                </span>
-                <p className="font-mono-code mt-0.5 break-all text-[11px]">
+                <dt className="font-semibold" style={{ color: "var(--text-muted)" }}>
+                  Cross-claim key (SHA-256)
+                </dt>
+                <dd className="font-mono-code mt-0.5 break-all text-[11px]">
                   {pseudonymOutput.fullHashHex}
-                </p>
+                </dd>
               </div>
-              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Historical Ledger Matches for this Digest:{" "}
-                <strong style={{ color: "var(--text-primary)" }}>
-                  {
-                    HISTORICAL_CLAIM_LEDGER.filter(
-                      (h) =>
-                        pseudonymizePatientId(h.patientNationalIdRaw, customSalt).fullHashHex ===
-                        pseudonymOutput.fullHashHex
-                    ).length
-                  }{" "}
-                  prior claim record(s)
-                </strong>
-              </p>
-            </div>
+              <div className="flex items-baseline gap-2">
+                <dt className="font-semibold" style={{ color: "var(--text-muted)" }}>
+                  Paid-history matches
+                </dt>
+                <dd className="tabular-nums font-bold" style={{ color: "var(--text-primary)" }}>
+                  {ledgerMatches}
+                </dd>
+              </div>
+            </dl>
           ) : (
             <div
               className="border border-dashed p-4 text-xs"
@@ -398,7 +388,7 @@ export default function FhirInspectorPage() {
                 color: "var(--text-muted)",
               }}
             >
-              Enter a synthetic identifier above to compute its salted SHA-256 digest.
+              Enter an ID to compute its token.
             </div>
           )}
         </section>
