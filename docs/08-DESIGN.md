@@ -38,6 +38,9 @@ Both themes are first-class (`R-21`, `R-34`) with a persistent keyboard-accessib
 | `--tier-warn-bg` / `--tier-warn-fg` | `#FCEFD9` / `#7C4305` | `#3A2509` / `#FCD34D` | `>= 6.8:1` Tier 1 Coder Warning (`20-59`) & Sandbox badge paired with `AlertTriangle` icon + text |
 | `--tier-crit-bg` / `--tier-crit-fg` | `#FCE8E8` / `#991B1B` | `#3D1518` / `#FCA5A5` | `>= 7.3:1` Tier 2 High-Risk Flag (`>= 60`) paired with `OctagonAlert` icon + text |
 | `--focus-ring` | `#0B5D5B` | `#5CD1CD` | `2px solid` with `2px` offset on `:focus-visible` across all interactive elements (`R-32`) |
+| `--bg-inverse` / `--text-on-inverse` | `#15191C` / `#F5F4F0` | `#EDF1F5` / `#0F1418` | T15: the one inverse focal card per workspace view (active claim verdict, risk score, tariff variance). Each theme borrows the other theme's ink, so the card reads as the inverse in both |
+| `--text-on-inverse-muted` / `--rule-on-inverse` | `#B4BEC7` / `#3A444D` | `#4A545D` / `#C3CCD4` | Focal card metadata and hairline rules; muted text measured `>= 4.5:1` on `--bg-inverse` |
+| `--tier-{crit,fast,warn}-on-inverse`, `--accent-on-inverse` | dark-theme tier/accent fg values | light-theme tier/accent fg values | Score, variance, and stamp rule colors inside the focal card |
 
 ---
 
@@ -113,3 +116,14 @@ Route labels live in one place, `src/lib/nav.ts` (`WORKSPACE_NAV`): sidebar item
 - Buttons state the consequence (`Submit as coded (pends for payer review)`). Empty states give one short next step.
 - Coding and payer terms: principal/secondary diagnosis, clinical indicators, base DRG, pended, adjudication, addendum request, therapeutic duplication.
 - Tier labels come from `RISK_TIERS` in `src/lib/engine/risk-tiers.ts` (`Fast-track 0-19`, `Coder hold 20-59`, `Payer review 60-100`); components never type thresholds.
+
+---
+
+## 7. Workbench Hierarchy & Evidence Graph (T15)
+
+Pattern sources: `Milkgraph` (`/trace` incident card + Evidence Graph, `components/trace/evidence-graph.tsx`), `AquaSeq-front` (`.data-table` with `data-label` stacked rows, `globals.css`).
+
+- **Sheets, not boxes:** `/coder` and `/auditor` panels are borderless `.ws-sheet` (`--bg-surface`, `--radius-md`) on `--bg-canvas`. Inside a sheet, structure comes from hairline rules (`--border-subtle`), the `--bg-subtle` table header well, and `.ws-chip` status tags. Borders stay on inputs, buttons, and filter controls (`--border-strong`, WCAG 1.4.11).
+- **One inverse focal card per view (`.focal-card`):** `/coder` shows the pre-submission result (route, score, billed vs base DRG, variance, sub-scores, Evidence Ratio Stamp, patient token). `/auditor` shows the active claim (verdict status, score, billed vs base, variance, stamp). It holds no interactive controls, so focus rings never need an inverse variant.
+- **Clinical data tables (`.data-table`):** coded diagnoses, clinical indicators (inline value inputs), discharge prescriptions with DUR status, triage queue, claimed codes vs FHIR evidence, substantiation checklist, cross-facility encounters, DUR alerts, decision log. The row header is a `th scope="row"`; every other cell carries `data-label`. Below `768px` the header row is visually hidden and each row stacks into label/value pairs (`.cell-stack` for long prose, `.cell-action` for row buttons). Queue rows select through a real button in the claim cell (`aria-pressed`); the whole row is also clickable for pointer users.
+- **FHIR & cross-claim evidence graph (`components/auditor/evidence-graph.tsx`):** plain SVG, no graph library. The pure projection lives in `src/lib/engine/evidence-graph.ts` (node ids are the same FHIR references the engines cite), with four layers: pseudonym token, facility encounters (this claim + paid history), claimed ICD-10 / DRG, FHIR evidence (Observation, Procedure, MedicationRequest, Composition, plus dashed `missing` placeholders). Status is never color only: nodes carry `MET`, `NOT MET`, `MISSING`, or `CONFLICT` tags. Layout is measured from the canvas width: four columns at `>= 660px`, stacked layers (2 or 3 per row) below. Clicking or focusing a finding in the Evidence trail sets it active (`aria-pressed`); its path renders at full opacity in `--accent-primary`, everything else drops to `opacity: 0.4`. `Show all paths` clears the focus. The SVG has a `title`/`desc` summary and a polite live region announces the active path.

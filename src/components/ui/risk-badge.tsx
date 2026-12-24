@@ -53,17 +53,7 @@ export function DossierStamp({
   rulesEvaluatedCount: number;
 }) {
   return (
-    <div
-      className="font-mono-code tabular-nums flex flex-wrap items-center gap-x-3 gap-y-1 border-l-4 px-3 py-1.5 text-[11px] font-semibold"
-      style={{
-        borderColor:
-          tariffVarianceUsd > 0 ? "var(--tier-crit-fg)" : "var(--accent-primary)",
-        backgroundColor: "var(--bg-subtle)",
-        color: "var(--text-primary)",
-        borderTopRightRadius: "var(--radius-xs)",
-        borderBottomRightRadius: "var(--radius-xs)",
-      }}
-    >
+    <div className="dossier-stamp" data-variance={tariffVarianceUsd > 0}>
       <span>
         EVIDENCE {satisfiedCount}/{totalCriteriaCount}
       </span>
