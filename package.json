@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "ClaimSmart: HL7 FHIR R4 Pre-Payment Healthcare Claim Audit & Real-Time Drug Utilization Review Engine",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
