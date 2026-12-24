@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClaimSmart brand board</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root { --canvas:#F5F4F0; --surface:#FFFFFF; --ink:#15191C; --muted:#4E5861; --rule:#D6D3CA; --teal:#0B5D5B; --dark:#0F1418; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--canvas); color:var(--ink); font:14px/1.5 system-ui, sans-serif; }
+  main { max-width:1120px; margin:0 auto; padding:48px 24px 80px; display:grid; gap:24px; }
+  h1 { font:600 28px/1.2 Georgia, serif; margin:0; }
+  h2 { font:600 11px/1 ui-monospace, monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 16px; }
+  section { background:var(--surface); border-radius:14px; padding:28px; }
+  .row { display:flex; flex-wrap:wrap; gap:16px; align-items:center; }
+  .tile { border-radius:10px; padding:24px; display:grid; place-items:center; min-width:160px; min-height:140px; }
+  .tile img { display:block; }
+  .light { background:#FFFFFF; outline:1px solid var(--rule); }
+  .paper { background:var(--canvas); }
+  .dark { background:var(--dark); }
+  .teal { background:var(--teal); }
+  .sizes img { image-rendering:auto; }
+  .swatch { width:168px; border-radius:10px; overflow:hidden; outline:1px solid var(--rule); }
+  .swatch div { height:72px; }
+  .swatch p { margin:0; padding:10px 12px; font:12px/1.4 ui-monospace, monospace; }
+  .grid { width:256px; height:256px; background-image:linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px); background-size:16px 16px; outline:1px solid var(--rule); }
+</style>
+</head>
+<body>
+<main>
+  <h1>ClaimSmart brand board</h1>
+
+  <section>
+    <h2>Primary lockup</h2>
+    <div class="row">
+      <div class="tile light"><img src="claimsmart-horizontal.svg" alt="ClaimSmart horizontal lockup, color" height="72"></div>
+      <div class="tile dark"><img src="claimsmart-horizontal-on-dark.svg" alt="ClaimSmart horizontal lockup, on dark" height="72"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Symbol on approved grounds</h2>
+    <div class="row">
+      <div class="tile light"><img src="claimsmart-symbol.svg" alt="Symbol, teal on white" width="96" height="96"></div>
+      <div class="tile paper"><img src="claimsmart-symbol.svg" alt="Symbol, teal on paper canvas" width="96" height="96"></div>
+      <div class="tile dark"><img src="claimsmart-symbol-on-dark.svg" alt="Symbol, light teal on slate" width="96" height="96"></div>
+      <div class="tile teal"><img src="claimsmart-symbol-white.svg" alt="Symbol, white on teal" width="96" height="96"></div>
+      <div class="tile light"><img src="claimsmart-symbol-black.svg" alt="Symbol, black" width="96" height="96"></div>
+      <div class="tile paper"><img src="claimsmart-app-tile.svg" alt="App tile" width="96" height="96"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Construction (256 grid) and small cut</h2>
+    <div class="row">
+      <div class="grid"><img src="claimsmart-symbol.svg" alt="Master symbol on 16 px construction grid" width="256" height="256"></div>
+      <div class="grid"><img src="claimsmart-symbol-small.svg" alt="Small cut symbol on 16 px construction grid" width="256" height="256"></div>
+    </div>
+  </section>
+
+  <section class="sizes">
+    <h2>Size ladder (small cut below 32 px)</h2>
+    <div class="row">
+      <img src="favicon.svg" alt="16 px" width="16" height="16">
+      <img src="favicon.svg" alt="24 px" width="24" height="24">
+      <img src="claimsmart-symbol.svg" alt="32 px" width="32" height="32">
+      <img src="claimsmart-symbol.svg" alt="48 px" width="48" height="48">
+      <img src="claimsmart-symbol.svg" alt="64 px" width="64" height="64">
+      <img src="claimsmart-horizontal.svg" alt="Lockup at 120 px minimum width" width="120">
+      <img src="claimsmart-horizontal.svg" alt="Lockup at 200 px" width="200">
+    </div>
+  </section>
+
+  <section>
+    <h2>Palette</h2>
+    <div class="row">
+      <div class="swatch"><div style="background:#0B5D5B"></div><p>Clinical Deep Teal<br>#0B5D5B</p></div>
+      <div class="swatch"><div style="background:#3CC2BE"></div><p>Teal on Dark<br>#3CC2BE</p></div>
+      <div class="swatch"><div style="background:#15191C"></div><p>Ledger Ink<br>#15191C</p></div>
+      <div class="swatch"><div style="background:#F5F4F0"></div><p>Alabaster Paper<br>#F5F4F0</p></div>
+      <div class="swatch"><div style="background:#0F1418"></div><p>Deep Slate<br>#0F1418</p></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

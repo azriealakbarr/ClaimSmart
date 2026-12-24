@@ -22,9 +22,10 @@ export function SiteFooter() {
             stored or processed.
           </p>
           <p className="font-mono-code text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-            References: HL7 FHIR Release 4 · HIRA DUR, South Korea (Lee et al., 2021, J. Med.
-            Syst. 45:42) · OECD (2017), Tackling Wasteful Spending on Health · Stack: Next.js,
-            React, TypeScript, Tailwind CSS, Zod, Vitest, Lucide.
+            References: HL7 FHIR Release 4 (v4.0.1) · HIRA DUR, South Korea (Kim, Je, Park &amp; Lee,
+            2021, Int. J. Qual. Health Care 33(3):mzab118) · WHO (2010), World Health Report ·
+            OECD (2017), Tackling Wasteful Spending on Health · Stack: Next.js, React,
+            TypeScript, Tailwind CSS, Zod, Vitest, Lucide.
           </p>
         </div>
 
