@@ -28,7 +28,7 @@ Both themes are first-class (`R-21`, `R-34`) with a persistent keyboard-accessib
 | `--text-primary` | `#15191C` | `#EDF1F5` | `16.0:1` (Light) / `14.1:1` (Dark) primary body and numeric reading clarity |
 | `--text-muted` | `#4E5861` | `#A3B1BD` | `>= 5.9:1` across canvas, surface, and subtle backgrounds for metadata labels |
 | `--border-subtle` | `#D6D3CA` | `#2C3944` | Hairline structural rule dividing ledger rows without drop-shadow clutter |
-| `--border-strong` | `#8C96A0` | `#536779` | `>= 3.1:1` interactive input and button boundary meeting WCAG non-text contrast |
+| `--border-strong` | `#7D8790` | `#64798D` | `>= 3.0:1` on canvas, surface, and subtle in both themes (T13 re-measured: light 3.04-3.66, dark 3.24-4.11) for input and button boundaries (WCAG 1.4.11) |
 | `--accent-primary` | `#0B5D5B` | `#3CC2BE` | `>= 7.5:1` Clinical Deep Teal reserved strictly for primary CTA, active route, and verified FHIR links |
 | `--accent-hover` | `#084947` | `#5CD1CD` | Distinct hover state paired with border/translate shift (`R-39`) |
 | `--accent-on-primary` | `#FFFFFF` | `#072423` | `>= 7.7:1` foreground text on primary action buttons |
@@ -56,7 +56,7 @@ All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking
 - `--radius-xs: 6px` -> Inline FHIR resource tags and code chips (sharp technical precision).
 - `--radius-sm: 10px` -> Form inputs, buttons, and filter controls.
 - `--radius-md: 14px` -> Workspace cards, dossier sheets, and modals.
-- `--radius-pill: 9999px` -> Reserved ONLY for semantic risk tier badges and the `Simulated FHIR Sandbox` status pill (never applied globally to buttons/cards/inputs).
+- `--radius-pill: 9999px` -> Reserved for semantic risk tier badges, the `Simulated FHIR Sandbox` status pill, and the Area Application shell chrome listed in §6 (sidebar nav pills and 44px rail circles, top-bar context pill, role pill, Reset seed pill, round icon buttons). Never applied to workspace cards, inputs, or in-page buttons, which keep `--radius-sm`.
 
 ---
 
@@ -65,9 +65,9 @@ All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking
 - **Why no gradients, glows, glassmorphism, or background grids?** Clinical coders and insurance auditors read dense text and numeric evidence; flat paper-and-ink contrast maximizes scan speed (`R-01`, `R-07`, `R-10`, `R-13`).
 - **Why selective elevation shadow (`0 12px 32px -12px rgba(15, 20, 24, 0.14)`) only on modals and the Hero Dossier Sheet?** Marks true z-axis overlay hierarchy without making workspace panels float (`R-12`).
 - **Why custom geometric FHIR cross-check mark SVG?** User-approved geometric emblem combining a medical cross and an audit checkmark at `24x24` viewBox (`R-23`).
-- **Why domain-specific icons (`FileCheck2`, `Stethoscope`, `Pill`, `GitCompareArrows`, `ShieldCheck`, `AlertTriangle`, `OctagonAlert`, `CheckCircle2`, `RotateCcw`, `Sun`, `Moon`)?** Every glyph maps 1:1 to a concrete clinical, pharmacy, or audit status; zero sparkles, stars, lightning bolts, or robots (`R-04`).
+- **Why domain-specific icons (`FileCheck2`, `Stethoscope`, `Pill`, `GitCompareArrows`, `ShieldCheck`, `AlertTriangle`, `OctagonAlert`, `CheckCircle2`, `RotateCcw`, `Sun`, `Moon`)?** Every glyph maps 1:1 to a concrete clinical, pharmacy, or audit status; zero sparkles, stars, wands, lightning bolts, or robots (`R-04`). Shell-only additions (T13): `PanelLeftClose`/`PanelLeftOpen` (sidebar toggle), `Menu`/`X` (drawer), `House` (Overview), `FileCode2` (FHIR Inspector), `Building2` (facility context), `ChevronDown`/`Check` (role switcher), `LockKeyhole` (role-restricted action).
 - **Why asymmetric section rhythm (`RHYTHM 3`) on `/`?** Four structurally distinct sections (1: `7/5` Editorial Hero + Live Interactive Dossier; 2: Horizontal 5-Node FHIR-to-Engine Pipeline Strip; 3: `4/8` Sticky Benchmark Ledger comparing Post-Payment vs Field Scrubbers vs ClaimSmart; 4: Two-Zone Regulatory & Open-Source Attribution Colophon) avoid monotonous centered-heading card grids (`R-05`, `R-14`).
-- **Why specific action CTAs?** Buttons state exact clinical actions: `Open Coder Workspace`, `Inspect Payer Queue`, `Apply Suggested Clinical Alignment`, `Submit Claim to Payer`, `Record Audit Verdict`, `Validate FHIR R4 Bundle` (`R-15`).
+- **Why specific action CTAs?** Buttons state the exact action and its consequence: `Open Casemix Pre-Audit`, `Open Adjudication Queue`, `Align to DRG-392 ($680)`, `Hold ketorolac`, `Submit to payer`, `Submit as coded (pends for payer review)`, `Record decision`, `Validate and audit` (`R-15`). Fix labels are generated from the engine's `suggestedFix` by `fixActionLabel()`, never hand-typed per claim.
 - **Why transition motion (`180ms cubic-bezier(0.2, 0.8, 0.2, 1)`) on `/` interactive dossier switching and `hover/active` states?** Guides the judge's eye directly to the Risk Score and Tariff Variance delta when toggling Before vs After Fix, and disables cleanly under `prefers-reduced-motion: reduce` (`R-19`, `R-39`).
 
 ---
@@ -78,3 +78,38 @@ All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking
 - Every data view in `/coder`, `/auditor`, and `/fhir-inspector` implements explicit **Loading**, **Empty**, and **Error** states (`R-27`).
 - Every synthetic patient/claim view displays the **`Simulated FHIR Sandbox`** badge (`R-38`).
 - Zero fake statistics, zero fake testimonials, zero dead links (`R-17`, `R-18`, `R-24`, `R-26`, `R-36`).
+
+---
+
+## 6. Area Map & Application Shell (T13)
+
+Pattern source: `AquaSeq-front/docs/08-DESIGN.md` (area map), `AquaSeq-front` and `PANTARA-v1` `components/shell/app-shell.tsx` (Soft Op shell), `kapandok/web/src/components/ui/sidebar.tsx` (21st.dev-style sidebar with an explicit toggle, never hover-to-open).
+
+### Area map (read before touching UI)
+| Area | Files | Chrome | Dials |
+| :--- | :--- | :--- | :--- |
+| Landing | `src/app/(marketing)/**`, `src/components/shell/site-header.tsx`, `site-footer.tsx` | Editorial top header + colophon footer | `ENERGY 2 / RHYTHM 3 / MOTION 2` |
+| Application | `src/app/(workspace)/**`, `src/components/{coder,auditor,fhir}/**`, `src/components/shell/app-shell.tsx`, `role-switcher.tsx` | Collapsible sidebar AppShell | `ENERGY 1 / RHYTHM 2 / MOTION 1` |
+| Shared | `src/components/ui/**`, `brand-mark.tsx`, `sandbox-badge.tsx`, `theme-toggle.tsx`, `workspace-skeleton.tsx` | Tokens from §2 | - |
+
+Route labels live in one place, `src/lib/nav.ts` (`WORKSPACE_NAV`): sidebar items, the top-bar title, and each page's `<title>` all read from it.
+
+### AppShell spec
+| Width | Sidebar | Top bar |
+| :--- | :--- | :--- |
+| `>= 1200px` | 264px expanded by default; toggle collapses to a 76px rail (width and flex-basis, 200ms `--ease-standard`); main area reflows | Toggle, page title (`h1`), facility/shift context pill, `Simulated FHIR Sandbox`, role pill, Reset seed, theme |
+| `768-1199px` | 76px rail by default (`data-sidebar="auto"`); toggle expands to 264px | Same; controls grow to 44px; bar compacts by its own width (container queries) |
+| `< 768px` | Hidden; burger opens a modal `<dialog>` drawer from the left (<= 85vw, scrim, Escape, scrim click, close button, route change, and resize to >= 768px all close it; Tab wraps inside; focus returns to the burger; page scroll locked) | Burger, page title, compact role pill, theme. Sandbox badge and context move to a strip under the bar; Reset seed moves into the drawer |
+
+- **Rail:** nav items are 44px pills that shrink to 44px circles; icons never move during the transition. Labels fade and are clipped but stay in the accessibility tree. Group titles become 20px hairlines. Hover or keyboard focus shows a tooltip to the right (`aria-hidden`, so names are not read twice). The Adjudication Queue icon carries a dot when claims are pended.
+- **Context pill:** static text, no hover or chevron: `{organization} · Morning Shift · Snapshot 08:50`. The organization follows the active role (`Metro General` for HC, `National Health Plan` for PA).
+- **Role switcher:** disclosure button showing `HC · Hospital Coder` or `PA · Payer Verifier`; Escape, outside click, and focus leaving all close it. HC submits claims; PA records adjudication decisions. A blocked action shows an inline `LockKeyhole` notice with a one-click switch (server-side `403` enforcement arrives in T16/T17).
+- **Footer:** `ClaimSmart / Pre-payment claim audit` and `Rules claimsmart-rules-1.0.0 · Risk index 0-100, not fraud probability`.
+- **Theme:** an inline boot script applies a saved dark theme before first paint; both areas share one `ThemeToggle`. `color-scheme` follows the theme so native controls match.
+
+### Operational voice (both areas)
+- No tutorial or meta-instructions ("Edit X below to test...", "1. Pick a ...", "Select any resource below"). Labels name the object or the action: `Coded diagnoses`, `Clinical indicators`, `Substantiation checklist`, `Decision log`.
+- Sentence case for labels and buttons; Title Case only for proper names.
+- Buttons state the consequence (`Submit as coded (pends for payer review)`). Empty states give one short next step.
+- Coding and payer terms: principal/secondary diagnosis, clinical indicators, base DRG, pended, adjudication, addendum request, therapeutic duplication.
+- Tier labels come from `RISK_TIERS` in `src/lib/engine/risk-tiers.ts` (`Fast-track 0-19`, `Coder hold 20-59`, `Payer review 60-100`); components never type thresholds.

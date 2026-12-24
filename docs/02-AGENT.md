@@ -8,21 +8,26 @@ docs/                         Single source of truth (00-BRIEF .. 08-DESIGN, AI-
 .kiro/steering/               Compact steering context for Kiro CLI/IDE
 src/
   app/
-    (marketing)/page.tsx      P1: Product Overview & Quick Pre-Audit Sandbox
-    (workspace)/
-      layout.tsx              Shared workspace shell (Coder, Auditor, FHIR Inspector)
-      coder/page.tsx          P2: Tier 1 Hospital Coder & Real-Time DUR Workspace
-      auditor/page.tsx        P3: Tier 2 Payer Audit Cockpit & Cross-Claim Timeline
-      fhir-inspector/page.tsx P4: HL7 FHIR R4 Validator & SHA-256 Privacy Inspector
+    layout.tsx                Root html/body, self-hosted fonts, pre-paint theme script
+    (marketing)/              Area Landing (docs/08-DESIGN.md §6)
+      layout.tsx              Editorial header + colophon footer
+      page.tsx                P1: Product Overview & Quick Pre-Audit Sandbox
+    (workspace)/              Area Application
+      layout.tsx              SandboxProvider + collapsible sidebar AppShell
+      coder/page.tsx          P2: Casemix Pre-Audit (Tier 1 coder & DUR), thin server page with metadata
+      auditor/page.tsx        P3: Adjudication Queue (Tier 2 payer review & cross-claim timeline)
+      fhir-inspector/page.tsx P4: FHIR Inspector (R4 validator & SHA-256 pseudonymization)
     api/
       audit/route.ts          POST endpoint executing deterministic engines (+ optional Gemini note extraction)
   components/
-    shell/                    Navigation header/rail, ThemeToggle, SandboxBadge
-    ui/                       Token-driven primitives (Button, Card, Badge, Modal, Tabs, EmptyState)
-    coder/                    Coder workspace panels
-    auditor/                  Auditor queue, side-by-side EvidenceDiff, OverlapTimeline
-    fhir/                     FHIR resource viewer & pseudonymizer widget
+    shell/                    AppShell, RoleSwitcher, ThemeToggle, SandboxBadge, BrandMark, site header/footer
+    ui/                       Token-driven primitives (RiskTierBadge, DossierStamp, FhirRefTag)
+    coder/                    Casemix Pre-Audit workspace (client)
+    auditor/                  Adjudication Queue workspace (client)
+    fhir/                     FHIR Inspector and pseudonymizer (client)
   lib/
+    nav.ts                    Workspace route map: sidebar labels, top-bar title, page titles
+    theme.ts                  Theme storage key + pre-paint boot script
     fhir/
       schemas.ts              Zod schemas for HL7 FHIR R4 Bundle & ClaimSmart extensions
       types.ts                Inferred TypeScript types from Zod schemas
@@ -40,7 +45,8 @@ src/
     demo/
       scenarios.ts            Golden FHIR R4 claim bundles & historical claim ledger
       knowledge-base.ts       ICD-10 DRG substantiation rubrics & DUR formulary/interaction catalog
-      store.ts                Client/session sandbox state with one-click Reset to Golden Seed
+      operators.ts            Sandbox operator roles (HC, PA) and shift context
+      store.tsx               Client sandbox state, active operator role, one-click Reset to Golden Seed
 ```
 
 ## 2. Coding Standards

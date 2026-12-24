@@ -72,7 +72,7 @@ export function DossierStamp({
         VARIANCE {tariffVarianceUsd > 0 ? `+$${tariffVarianceUsd.toLocaleString("en-US")}` : "$0"}
       </span>
       <span aria-hidden="true">·</span>
-      <span>{rulesEvaluatedCount} CHECKS</span>
+      <span>{rulesEvaluatedCount} RULES</span>
     </div>
   );
 }

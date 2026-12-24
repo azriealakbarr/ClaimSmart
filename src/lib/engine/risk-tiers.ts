@@ -3,9 +3,37 @@ export type RiskTierCode = "FAST_TRACK" | "TIER_1_CODER_WARNING" | "TIER_2_AUDIT
 export interface RiskTierMeta {
   code: RiskTierCode;
   shortLabel: string;
+  rangeLabel: string;
   gatekeeperAction: string;
   tone: "fast" | "warn" | "crit";
 }
+
+const FAST_TRACK: RiskTierMeta = {
+  code: "FAST_TRACK",
+  shortLabel: "Fast-track",
+  rangeLabel: "0-19",
+  gatekeeperAction: "Straight-through to payment",
+  tone: "fast",
+};
+
+const CODER_HOLD: RiskTierMeta = {
+  code: "TIER_1_CODER_WARNING",
+  shortLabel: "Coder hold",
+  rangeLabel: "20-59",
+  gatekeeperAction: "Hold at casemix desk for a clinical query",
+  tone: "warn",
+};
+
+const PAYER_REVIEW: RiskTierMeta = {
+  code: "TIER_2_AUDITOR_FLAG",
+  shortLabel: "Payer review",
+  rangeLabel: "60-100",
+  gatekeeperAction: "Pend for payer DRG validation with FHIR evidence",
+  tone: "crit",
+};
+
+/** All tiers, lowest risk first, for queue filters and legends. */
+export const RISK_TIERS: readonly RiskTierMeta[] = [FAST_TRACK, CODER_HOLD, PAYER_REVIEW];
 
 /**
  * Single source of truth for Risk Score (0-100) -> Two-Tier Gatekeeper routing.
@@ -13,25 +41,10 @@ export interface RiskTierMeta {
  */
 export function getRiskTierMeta(score: number): RiskTierMeta {
   if (score < 20) {
-    return {
-      code: "FAST_TRACK",
-      shortLabel: "Fast-Track (< 20)",
-      gatekeeperAction: "Straight-Through Processing to Payment Queue",
-      tone: "fast",
-    };
+    return FAST_TRACK;
   }
   if (score < 60) {
-    return {
-      code: "TIER_1_CODER_WARNING",
-      shortLabel: "Tier 1 Coder Warning (20-59)",
-      gatekeeperAction: "Hold at Hospital Coder Desk for Clinical Clarification",
-      tone: "warn",
-    };
+    return CODER_HOLD;
   }
-  return {
-    code: "TIER_2_AUDITOR_FLAG",
-    shortLabel: "Tier 2 Auditor Flag (>= 60)",
-    gatekeeperAction: "Escalate to Payer Audit Cockpit with FHIR Evidence Trail",
-    tone: "crit",
-  };
+  return PAYER_REVIEW;
 }
