@@ -22,8 +22,9 @@ export function SiteFooter() {
             patient health information (PHI/PII) is processed or stored.
           </p>
           <p className="font-mono-code text-[11px]" style={{ color: "var(--text-muted)" }}>
-            Academic &amp; Standard References: HL7 FHIR Release 4 · Lee et al. (2021) J. Med. Syst.
-            45:42 (South Korea HIRA Real-Time DUR) · WHO/OECD Health System Efficiency Reports ·
+            References: HL7 FHIR Release 4 (v4.0.1) · Kim, Je, Park &amp; Lee (2021) Int. J. Qual.
+            Health Care 33(3):mzab118 (South Korea HIRA DUR) · WHO World Health Report 2010 · OECD
+            Tackling Wasteful Spending on Health (2017) ·
             Open-Source Stack: Next.js, React, TypeScript, Tailwind CSS, Zod, Vitest, Lucide.
           </p>
         </div>

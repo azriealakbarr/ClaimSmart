@@ -7,12 +7,17 @@ export interface RiskTierMeta {
   tone: "fast" | "warn" | "crit";
 }
 
+/** Lowest score routed to the Tier 1 coder desk. */
+export const TIER_1_MIN_SCORE = 20;
+/** Lowest score escalated to the Tier 2 payer audit cockpit. */
+export const TIER_2_MIN_SCORE = 60;
+
 /**
  * Single source of truth for Risk Score (0-100) -> Two-Tier Gatekeeper routing.
  * UI components must NEVER hardcode numeric tier thresholds.
  */
 export function getRiskTierMeta(score: number): RiskTierMeta {
-  if (score < 20) {
+  if (score < TIER_1_MIN_SCORE) {
     return {
       code: "FAST_TRACK",
       shortLabel: "Fast-Track (< 20)",
@@ -20,7 +25,7 @@ export function getRiskTierMeta(score: number): RiskTierMeta {
       tone: "fast",
     };
   }
-  if (score < 60) {
+  if (score < TIER_2_MIN_SCORE) {
     return {
       code: "TIER_1_CODER_WARNING",
       shortLabel: "Tier 1 Coder Warning (20-59)",

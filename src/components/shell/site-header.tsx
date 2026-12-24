@@ -13,39 +13,13 @@ const NAV_ITEMS = [
   { href: "/fhir-inspector", label: "FHIR & Privacy" },
 ] as const;
 
+/** Small-cut symbol from docs/brand/claimsmart-symbol-small.svg (sizes below 32px). */
 function ClaimSmartLogoMark() {
   return (
-    <svg
-      width="26"
-      height="26"
-      viewBox="0 0 26 26"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect
-        x="1.5"
-        y="1.5"
-        width="23"
-        height="23"
-        rx="6"
-        stroke="var(--accent-primary)"
-        strokeWidth="2"
-        fill="var(--accent-soft)"
-      />
+    <svg width="28" height="28" viewBox="0 0 256 256" aria-hidden="true" className="shrink-0">
       <path
-        d="M13 6.5V19.5M6.5 13H19.5"
-        stroke="var(--accent-primary)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        opacity="0.28"
-      />
-      <path
-        d="M8 13.5L11.4 16.8L18.2 9.5"
-        stroke="var(--accent-primary)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        fill="var(--accent-primary)"
+        d="M82 58A46 46 0 0 1 174 58V82H198A46 46 0 0 1 198 174H174V198A46 46 0 0 1 82 198V174H58A46 46 0 0 1 58 82H82ZM53.19 135.79L101.19 179.79A16 16 0 0 0 121.71 180.72L197.71 122.72A16 16 0 0 0 178.29 97.28L112.94 147.16L74.81 112.21A16 16 0 0 0 53.19 135.79Z"
       />
     </svg>
   );

@@ -13,6 +13,8 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 const newsreader = Newsreader({
   subsets: ["latin"],
+  style: ["normal", "italic"],
+  axes: ["opsz"],
   variable: "--font-serif",
   display: "swap",
 });
