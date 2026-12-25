@@ -1,163 +1,264 @@
-# 08 - DESIGN: Visual Identity, Tokens, & Anti-Slop System
+---
+version: "2.0"
+name: "ClaimSmart"
+description: "Editorial clinical print and kinetic paper-dossier storytelling on landing; calm, high-density audit ledger in workspaces. Warm paper canvas, deep clinical teal authority, and deterministic evidence clarity."
+colors:
+  canvas: "#F6F4EE"
+  canvas-dark: "#0E1417"
+  surface: "#FFFFFF"
+  surface-dark: "#161E24"
+  surface-muted: "#ECE9E1"
+  surface-muted-dark: "#1F2A32"
+  surface-mist: "#E6EFEA"
+  surface-mist-dark: "#101B1D"
+  on-surface: "#12181B"
+  on-surface-dark: "#EEF2F5"
+  on-surface-muted: "#4F5A62"
+  on-surface-muted-dark: "#A0B0BC"
+  border: "#D9D5CA"
+  border-dark: "#2B3842"
+  border-strong: "#7A848D"
+  border-strong-dark: "#64798D"
+  primary: "#0B5D5B"
+  primary-dark: "#3CC2BE"
+  primary-hover: "#084947"
+  primary-hover-dark: "#5CD1CD"
+  on-primary: "#FFFFFF"
+  on-primary-dark: "#072423"
+  accent-soft: "#E1F1F0"
+  accent-soft-dark: "#113536"
+  on-accent-soft: "#084543"
+  on-accent-soft-dark: "#9CE7E4"
+  surface-inverse: "#111A1D"
+  on-inverse: "#F5F4F0"
+  on-inverse-muted: "#A8B7BE"
+  on-inverse-accent: "#5CD1CD"
+  tier-fast-bg: "#D1FAE5"
+  tier-fast-fg: "#065F46"
+  tier-fast-solid: "#059669"
+  tier-warn-bg: "#FEF3C7"
+  tier-warn-fg: "#92400E"
+  tier-warn-solid: "#D97706"
+  tier-crit-bg: "#FFE4E6"
+  tier-crit-fg: "#9F1239"
+  tier-crit-solid: "#E11D48"
+  focus: "#0B5D5B"
+  focus-dark: "#5CD1CD"
+typography:
+  landing-editorial:
+    fontFamily: "Instrument Serif"
+    fontSize: "clamp(3rem, 7.6vw, 6.75rem)"
+    fontWeight: 400
+    lineHeight: 0.98
+    letterSpacing: "-0.03em"
+  landing-section-title:
+    fontFamily: "Instrument Serif"
+    fontSize: "clamp(2.1rem, 4.6vw, 4rem)"
+    fontWeight: 400
+    lineHeight: 1.06
+    letterSpacing: "-0.025em"
+  landing-lead:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "clamp(1rem, 1.35vw, 1.18rem)"
+    fontWeight: 400
+    lineHeight: 1.6
+  display:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "28px"
+    fontWeight: 700
+    lineHeight: 1.18
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "18px"
+    fontWeight: 600
+    lineHeight: 1.3
+  metric:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "30px"
+    fontWeight: 700
+    lineHeight: 1.05
+  body:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.55
+  label:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "12px"
+    fontWeight: 600
+    lineHeight: 1.4
+  mono:
+    fontFamily: "IBM Plex Mono"
+    fontSize: "12px"
+    fontWeight: 500
+    lineHeight: 1.45
+rounded:
+  xs: "6px"
+  sm: "10px"
+  md: "16px"
+  lg: "24px"
+  pill: "9999px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+  2xl: "48px"
+  landing-section-y: "112px"
+  landing-section-y-mobile: "64px"
+components:
+  landing-navbar-top:
+    position: "fixed"
+    width: "100%"
+    backgroundColor: "transparent"
+    borderBottom: "1px solid {colors.border}"
+  landing-navbar-floating:
+    position: "fixed"
+    width: "min(92vw, 760px)"
+    rounded: "{rounded.pill}"
+    backgroundColor: "rgba(255, 255, 255, 0.86)"
+    backdropFilter: "blur(14px)"
+    border: "1px solid {colors.border}"
+  living-claim-folio:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    border: "1px solid {colors.border}"
+    rounded: "{rounded.md}"
+    shadow: "0 24px 60px -24px rgba(15, 23, 42, 0.22)"
+  workspace-sheet:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    border: "1px solid {colors.border}"
+    rounded: "{rounded.md}"
+    padding: "{spacing.lg}"
+  workspace-focal-inverse:
+    backgroundColor: "{colors.surface-inverse}"
+    textColor: "{colors.on-inverse}"
+    rounded: "{rounded.lg}"
+    padding: "{spacing.lg}"
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.pill}"
+    height: "44px"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    border: "1px solid {colors.border-strong}"
+    rounded: "{rounded.pill}"
+    height: "44px"
+---
 
-> Single source of truth for ClaimSmart's visual language, tokens, typography, layout rhythm, and Purpose-Gate justifications.
-> User-confirmed direction (2026-12-24): **Clinical Editorial & Calm Audit Ledger**, geometric FHIR cross-check mark + wordmark, role initial badges, cited WHO/OECD/HIRA benchmarks only, `Simulated FHIR Sandbox` badges, and 4 focused routes (`/`, `/coder`, `/auditor`, `/fhir-inspector`).
+# 08 - DESIGN: Visual System, Anti-AI-Slop Governance & Kinetic Landing Architecture
 
-## 1. Design Read & Liveliness Dials
+> Single source of truth for ClaimSmart's visual language, semantic tokens, typography, component governance, and scroll choreography.
+> Format follows structured design-token frontmatter + separated area rules. Never invent ad-hoc colors, shadows, or generic SaaS card templates outside these tokens.
 
-### Area 1: Product Overview & Quick Sandbox (`/`)
-> **Reading this as:** Healthcare interoperability and clinical claim pre-audit overview for technical and enterprise healthcare judges, in a **Clinical Editorial & Evidence Dossier** visual language, dial **`ENERGY 2 / RHYTHM 3 / MOTION 2`**.
+## 1. Area Map (Read First Before Any UI Work)
 
-### Area 2: Operational Workspaces (`/coder`, `/auditor`, `/fhir-inspector`)
-> **Reading this as:** High-stakes clinical coding, Drug Utilization Review (DUR), and payer adjudication workspace for hospital coders and insurance auditors, in a **Calm Audit Ledger** visual language, dial **`ENERGY 1 / RHYTHM 2 / MOTION 1`**.
+| Area | Applies To | Mode | Read Section |
+| --- | --- | --- | --- |
+| **Shared** | All routes and `src/components/ui/**`, `src/components/shell/**` | Shared tokens & accessibility | Sections 2 and 3 |
+| **Area 1: Landing (`/`)** | `src/app/(marketing)/**`, `src/components/landing/**` | Persuade · Kinetic Editorial Print | Section 4 (ignore workspace card geometry) |
+| **Area 2: Workspaces** | `src/app/(workspace)/**`, `src/components/coder/**`, `src/components/auditor/**`, `src/components/fhir/**` | Operate · Calm Audit Ledger | Section 5 |
 
-### Identity Motif (Swap-the-Logo Test, `R-20`)
-**The Clinical Dossier Margin & Provenance Stamp:** Major audit panels feature a structured left dossier index bar paired with a tabular **Evidence Ratio Stamp** (`EVIDENCE 0/3 · +$1,460 VARIANCE · SCORE 84`) and inline HL7 FHIR R4 resource provenance tags (`Observation/bp-systolic`, `MedicationRequest/rx-ketorolac`). Even if the logo were removed, the interface immediately reads as an evidence-driven clinical claim ledger rather than a generic SaaS template.
+**Hard separation rule:** Landing (`/`) must NEVER inherit dense operational form cards or boxed SaaS widgets from Area 2. Workspaces must NEVER inherit theatrical splash screens or pinned scroll hijacks from Area 1.
 
 ---
 
-## 2. Token Specification (Light & Dark Themes, WCAG AA Verified)
+## 2. Anti-AI-Generated Component Governance Table
 
-Both themes are first-class (`R-21`, `R-34`) with a persistent keyboard-accessible Light/Dark toggle in the top header. Active palette uses **2 core neutrals + 1 clinical teal primary/accent + 3 semantic audit tier tokens** (`R-29`).
+Every UI decision must pass the **Hand-Crafted Studio Test**. If a component resembles an auto-generated SaaS landing page, replace it with the governed pattern below:
 
-| CSS Variable | Light Mode (Warm Alabaster Ledger) | Dark Mode (Deep Slate Ledger) | Contrast Ratio & One-Line Purpose (`R-31`) |
-| :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `#F5F4F0` | `#0F1418` | Warm paper / deep slate reduces eye strain during prolonged clinical chart review |
-| `--bg-surface` | `#FFFFFF` | `#171F25` | Crisp foreground clinical sheet separating active claim dossiers from canvas |
-| `--bg-subtle` | `#ECEAE4` | `#202A32` | Inset ledger well for FHIR JSON blocks, table headers, and secondary controls |
-| `--text-primary` | `#15191C` | `#EDF1F5` | `16.0:1` (Light) / `14.1:1` (Dark) primary body and numeric reading clarity |
-| `--text-muted` | `#4E5861` | `#A3B1BD` | `>= 5.9:1` across canvas, surface, and subtle backgrounds for metadata labels |
-| `--border-subtle` | `#D6D3CA` | `#2C3944` | Hairline structural rule dividing ledger rows without drop-shadow clutter |
-| `--border-strong` | `#7D8790` | `#64798D` | `>= 3.0:1` on canvas, surface, and subtle in both themes (T13 re-measured: light 3.04-3.66, dark 3.24-4.11) for input and button boundaries (WCAG 1.4.11) |
-| `--accent-primary` | `#0B5D5B` | `#3CC2BE` | `>= 7.5:1` Clinical Deep Teal reserved strictly for primary CTA, active route, and verified FHIR links |
-| `--accent-hover` | `#084947` | `#5CD1CD` | Distinct hover state paired with border/translate shift (`R-39`) |
-| `--accent-on-primary` | `#FFFFFF` | `#072423` | `>= 7.7:1` foreground text on primary action buttons |
-| `--accent-soft` | `#E1F1F0` | `#113536` | Active navigation pill and selected claim row highlight |
-| `--accent-on-soft` | `#084543` | `#9CE7E4` | `>= 8.4:1` text inside active navigation and FHIR resource tags |
-| `--tier-fast-bg` / `--tier-fast-fg` | `#E3F4EA` / `#115E38` | `#113322` / `#86EFAC` | `>= 6.9:1` Fast-Track (`< 20`) status paired with `CheckCircle2` icon + text |
-| `--tier-warn-bg` / `--tier-warn-fg` | `#FCEFD9` / `#7C4305` | `#3A2509` / `#FCD34D` | `>= 6.8:1` Tier 1 Coder Warning (`20-59`) & Sandbox badge paired with `AlertTriangle` icon + text |
-| `--tier-crit-bg` / `--tier-crit-fg` | `#FCE8E8` / `#991B1B` | `#3D1518` / `#FCA5A5` | `>= 7.3:1` Tier 2 High-Risk Flag (`>= 60`) paired with `OctagonAlert` icon + text |
-| `--focus-ring` | `#0B5D5B` | `#5CD1CD` | `2px solid` with `2px` offset on `:focus-visible` across all interactive elements (`R-32`) |
-| `--bg-inverse` / `--text-on-inverse` | `#15191C` / `#F5F4F0` | `#EDF1F5` / `#0F1418` | T15: the one inverse focal card per workspace view (active claim verdict, risk score, tariff variance). Each theme borrows the other theme's ink, so the card reads as the inverse in both |
-| `--text-on-inverse-muted` / `--rule-on-inverse` | `#B4BEC7` / `#3A444D` | `#4A545D` / `#C3CCD4` | Focal card metadata and hairline rules; muted text measured `>= 4.5:1` on `--bg-inverse` |
-| `--tier-{crit,fast,warn}-on-inverse`, `--accent-on-inverse` | dark-theme tier/accent fg values | light-theme tier/accent fg values | Score, variance, and stamp rule colors inside the focal card |
+| Pattern / Element | BANNED (AI-Generated Tell) | REQUIRED (Hand-Crafted ClaimSmart Pattern) |
+| --- | --- | --- |
+| **Landing Hero** | Generic 7/5 split with eyebrow pill + H1 + 2 buttons + dense 20-line HTML form card on the right, or a copied dark-chamber `( [card] )` frame | Editorial typography (`Instrument Serif` + `Plus Jakarta Sans`) on warm alabaster paper canvas paired with the **Living Claim Folio** entering continuously from the splash intro |
+| **Landing Navbar** | Static bulky sticky header with a 4-column underlined mobile grid bar | Starts flush and anchored at top (`top: 0`, full width with hairline rule), then morphs smoothly into a **compact floating capsule navbar** (`border-radius: 9999px`) on scroll |
+| **Card Surfaces on `/`** | Repetitive rounded white cards with `1px` borders, drop shadows, radial hover-glow (`SpotlightCard`), or 3-column icon feature grids | **Zero generic feature cards on `/`.** Use full-bleed color-tone bands (`#F6F4EE` Warm Paper -> `#E6EFEA` Clinical Mist -> `#0B5D5B` Deep Teal), `1px` editorial hairlines, open typographic spreads, and the single traveling **Living Claim Folio** |
+| **Motion & Scroll** | One-shot `IntersectionObserver` fade-ins that freeze permanently, or infinite generic badge marquees (`FhirMarquee`) | **Continuous scroll-scrubbed choreography** (`--page-p` and per-section `--scene-p` from `0` to `1` via `requestAnimationFrame` + `Lenis` smooth scroll) where the Living Claim Folio, typography illumination, SVG routing paths, and numerals move continuously both down and up |
+| **Typography** | Uniform sans-serif (`Plus Jakarta Sans` or `Inter`) across every heading and paragraph | High-contrast editorial pairing: **`Instrument Serif`** (normal + italic) for monumental display statements on `/`, **`Plus Jakarta Sans`** for crisp body/UI, and **`IBM Plex Mono`** strictly for claim IDs, ICD-10 codes, FHIR refs, hashes, and tabular scores |
+| **Visuals & Proof** | Decorative purple/blue gradients, glassmorphism blur orbs, stock illustrations, fake testimonials, or fabricated stats | Tactile paper-insurance **Living Claim Folio** artifact, bespoke minimalist SVG clinical routing line-art, real deterministic `auditClaimBundle()` live values, and strictly cited WHO / OECD / HIRA figures |
+| **Punctuation & Data** | Em-dashes, hype buzzwords ("revolutionary", "10x", "AI-powered magic"), or unlabelled synthetic data | Zero em-dashes anywhere in UI/docs; explicit `Simulated FHIR Sandbox` labeling; honest distinction between deterministic scoring (`0-100`) and optional Gemini narrative extraction |
 
 ---
 
-## 3. Typography & Radius System (`R-06`, `R-11`, `R-31`)
+## 3. Shared Tokens, Themes & Accessibility
 
-All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking `<link>` stylesheets:
-
-1. **Display (T22):** headlines on `/` and dossier titles use `Plus Jakarta Sans` 700 with tight tracking (`.display-editorial`, `.font-display`). Newsreader was removed in T22 at the user's request for a cleaner sans hierarchy.
-2. **`Plus Jakarta Sans` (`--font-sans`):** Primary UI body, form labels, tables, and large Risk Score numerals (`font-variant-numeric: tabular-nums`).
-   - *Reason:* High x-height legibility for dense clinical descriptions and aligned tabular tariff/vital comparisons.
-3. **`IBM Plex Mono` (`--font-mono`):** Restricted strictly to `12px-13px` structured codes (`ICD-10` codes, claim IDs, FHIR resource paths, `sha256:` tokens, and raw FHIR JSON).
-   - *Reason:* Distinguishes machine-verifiable identifiers from clinical prose; never used for large headings (`R-06`).
-
-### Deliberate Radius Hierarchy (`R-11`)
-- `--radius-xs: 6px` -> Inline FHIR resource tags and code chips (sharp technical precision).
-- `--radius-sm: 10px` -> Form inputs, buttons, and filter controls.
-- `--radius-md: 14px` -> Workspace cards, dossier sheets, and modals.
-- `--radius-pill: 9999px` -> Reserved for semantic risk tier badges, the `Simulated FHIR Sandbox` status pill, and the Area Application shell chrome listed in §6 (sidebar nav pills and 44px rail circles, top-bar context pill, role pill, Reset seed pill, round icon buttons). Never applied to workspace cards, inputs, or in-page buttons, which keep `--radius-sm`.
+- **Themes:** Both Light (Warm Clinical Paper `#F6F4EE`) and Dark (Deep Clinical Slate `#0E1417`) are first-class with a persistent toggle.
+- **WCAG AA Contrast:** Primary text `>= 14:1`, muted labels `>= 5.9:1`, strong interactive borders `>= 3.0:1`, status tier badges (`Fast-track`, `Coder warning`, `Payer review`) `>= 6.8:1` paired with icon + text (never color alone).
+- **Touch & Keyboard:** Minimum `44px` touch targets on mobile, visible `2px` `:focus-visible` ring in `--focus-ring`, zero horizontal overflow at `375x812` and `1440x900`.
+- **Reduced Motion (`prefers-reduced-motion: reduce`):** Skip splash transition immediately, disable `Lenis` and scroll transforms, render the Living Claim Folio cleanly in its settled layout, and show all text at full opacity.
 
 ---
 
-## 4. One-Line Decision Ledger & Purpose-Gate Reasons (`R-31`)
+## 4. Area 1: Landing Page (`/`): Kinetic Paper-Dossier Choreography
 
-- **Gradients (T22 exception):** only the ones the user requested: a faint clinical-teal radial ambience behind the landing hero (`.hero-light`, `--ambient-teal`), the AI loading shimmer (`.ai-shimmer`, `.mode-pill` sheen), and the `SpotlightCard` cursor highlight (`--spotlight-fill` / `--spotlight-ring`, teal at 12-14% Light, cyan at 14-22% Dark, fine pointers only). The dossier carries one teal elevation shadow that settles in with the hero scene. No glassmorphism, neon, purple, or background grids anywhere.
-- **Why otherwise no gradients, glows, glassmorphism, or background grids?** Clinical coders and insurance auditors read dense text and numeric evidence; flat paper-and-ink contrast maximizes scan speed (`R-01`, `R-07`, `R-10`, `R-13`).
-- **Why selective elevation shadow (`0 12px 32px -12px rgba(15, 20, 24, 0.14)`) only on modals and the Hero Dossier Sheet?** Marks true z-axis overlay hierarchy without making workspace panels float (`R-12`).
-- **Why custom geometric FHIR cross-check mark SVG?** User-approved geometric emblem combining a medical cross and an audit checkmark at `24x24` viewBox (`R-23`).
-- **Why domain-specific icons (`FileCheck2`, `Stethoscope`, `Pill`, `GitCompareArrows`, `ShieldCheck`, `AlertTriangle`, `OctagonAlert`, `CheckCircle2`, `RotateCcw`, `Sun`, `Moon`)?** Every glyph maps 1:1 to a concrete clinical, pharmacy, or audit status; zero sparkles, stars, wands, lightning bolts, or robots (`R-04`). Shell-only additions (T13): `PanelLeftClose`/`PanelLeftOpen` (sidebar toggle), `Menu`/`X` (drawer), `House` (Overview), `FileCode2` (FHIR Inspector), `Building2` (facility context), `ChevronDown`/`Check` (role switcher), `LockKeyhole` (role-restricted action).
-- **Why asymmetric section rhythm (`RHYTHM 3`) on `/`?** Five structurally distinct sections (1: `7/5` Editorial Hero + Live Interactive Dossier with a `Simulate pre-audit fix` toggle; 2: `7/5` Sticky 4-Stage Audit Walkthrough, specimen card left and scroll-driven chapters right, step pills below `1024px`; 3: Cited Benchmark Band + `4/8` Comparison Ledger; 4: 3-Column Workspace Entry Strip; 5: Two-Zone References & Sandbox Scope Colophon) avoid monotonous centered-heading card grids (`R-05`, `R-14`).
-- **Why specific action CTAs?** Buttons state the exact action and its consequence: `Open Casemix Pre-Audit`, `Open Adjudication Queue`, `Align to DRG-392 ($680)`, `Hold ketorolac`, `Submit to payer`, `Submit as coded (pends for payer review)`, `Record decision`, `Validate and audit` (`R-15`). Fix labels are generated from the engine's `suggestedFix` by `fixActionLabel()`, never hand-typed per claim.
-- **Why transition motion (`180ms cubic-bezier(0.2, 0.8, 0.2, 1)`) on `/` interactive dossier switching and `hover/active` states?** Guides the judge's eye directly to the Risk Score and Tariff Variance delta when toggling Before vs After Fix, and disables cleanly under `prefers-reduced-motion: reduce` (`R-19`, `R-39`).
+### Core Signature Concept: The Living Claim Folio (Splash to Footer)
+Because ClaimSmart audits healthcare insurance claims before payment, the landing page centers on **one continuous, tactile physical artifact**: **The Living Claim Folio** (a layered, paper-textured HL7 FHIR R4 healthcare insurance claim sheet carrying the **ClaimSmart FHIR Cross-Check Seal** and clean typographic metadata for `CLM-2026-0104`).
 
----
+Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart emblem & wordmark** opens in a crisp **Splash Sequence** and **travels continuously with the user across every scroll section from top to footer**, smoothly transforming its position (`translate3d`), subtle 3D paper tilt (`rotateX` / `rotateY`), scale, and active clinical audit stamp proportionally to scroll progress (`--page-p` and `--scene-p`) with zero per-frame React re-renders.
 
-## 5. Hard Anti-Slop Checklist for Implementation
-- Zero em-dashes in any text (`R-02`).
-- Responsive at `375px`, `768px`, and `1440px` with zero horizontal overflow; data tables stack or scroll inside bounded containers on mobile; touch targets `>= 44px` below `1200px` (`R-03`).
-- Every data view in `/coder`, `/auditor`, and `/fhir-inspector` implements explicit **Loading**, **Empty**, and **Error** states (`R-27`).
-- Every synthetic patient/claim view displays the **`Simulated FHIR Sandbox`** badge (`R-38`).
-- Zero fake statistics, zero fake testimonials, zero dead links (`R-17`, `R-18`, `R-24`, `R-26`, `R-36`).
+### Navbar Transformation (Anchored -> Floating Capsule)
+- **At `scrollY < 48px` (Top of Overview):** Anchored flush to the top edge (`width: 100%`, subtle bottom hairline, transparent over the warm paper canvas), showing `ClaimSmart` mark on the left, concise section links in the center, and Theme Toggle + `Launch Sandbox` pill on the right.
+- **At `scrollY >= 48px` (Scrolling Down):** Smoothly transitions (`320ms cubic-bezier(0.2, 0.8, 0.2, 1)`) into a **centered floating capsule navbar** (`top: 14px`, `border-radius: 9999px`, `backdrop-filter: blur(14px)`, crisp hairline border and subtle elevation shadow) with an integrated hairline scroll-progress indicator.
 
----
+### Splash Intro -> Seamless Hero Handoff
+- On initial landing load (skipped immediately if `prefers-reduced-motion: reduce` or returning via hash anchor), a crisp `750ms` editorial splash beat centers the **ClaimSmart FHIR Cross-Check Seal**, typographic wordmark, and the **Living Claim Folio** paper sheet assembling cleanly, then releases directly into the `Overview` hero without a page reload or harsh cut.
 
-## 6. Area Map & Application Shell (T13)
+### Exact 6-Section Landing Flow (`src/app/(marketing)/page.tsx`)
 
-Pattern source: `AquaSeq-front/docs/08-DESIGN.md` (area map), `AquaSeq-front` and `PANTARA-v1` `components/shell/app-shell.tsx` (Soft Op shell), `kapandok/web/src/components/ui/sidebar.tsx` (21st.dev-style sidebar with an explicit toggle, never hover-to-open).
+1. **`Overview` (Hero + Pre-Payment Gap Manifesto):**
+   - **Hero opening (`#overview`):** Bright, luminous warm paper canvas (`#F6F4EE` light / `#0E1417` dark) with monumental `Instrument Serif` display headline (`"Clinical proof, verified *before* the claim leaves."`), concise subtitle, dual pill CTAs (`Open Coder Pre-Audit`, `Inspect Payer Queue`), and the **Living Claim Folio** positioned at right/center-right with subtle pointer-reactive paper tilt and live `84/100 · DRG-391-MCC · $2,140` stamp.
+   - **Pre-Payment Gap (`#manifesto`):** Seamless scroll-scrubbed editorial manifesto directly below. As the user scrolls, the **Living Claim Folio** glides across to anchor beside the scrolling lines while each sentence illuminates smoothly (`--scene-p`) and the Folio's clinical stamp shifts from `SUBMITTED` to `AUDITING FHIR R4`.
 
-### Area map (read before touching UI)
-| Area | Files | Chrome | Dials |
-| :--- | :--- | :--- | :--- |
-| Landing | `src/app/(marketing)/**`, `src/components/landing/**` (incl. `landing-header.tsx`), `src/components/shell/site-footer.tsx` | Editorial top header + colophon footer | `ENERGY 2 / RHYTHM 3 / MOTION 2` |
-| Application | `src/app/(workspace)/**`, `src/components/{coder,auditor,fhir}/**`, `src/components/shell/app-shell.tsx`, `role-switcher.tsx` | Collapsible sidebar AppShell | `ENERGY 1 / RHYTHM 2 / MOTION 1` |
-| Shared | `src/components/ui/**`, `brand-mark.tsx`, `sandbox-badge.tsx`, `theme-toggle.tsx`, `workspace-skeleton.tsx` | Tokens from §2 | - |
+2. **`Audit Specimen with Deterministic Routing Flow` (`#walkthrough`):**
+   - Full-bleed **Soft Clinical Mist** band (`#E6EFEA` light / `#101B1D` dark).
+   - Pinned scroll-choreographed stage (`useScrollScene(4)`): the **Living Claim Folio** docks into the interactive **Audit Specimen** workbench, unfolding its real deterministic layers computed live via `auditClaimBundle()` on `CLM-2026-0104`:
+     1. `01 · Privacy Gate` (Salted SHA-256 pseudonym token before cross-claim indexing),
+     2. `02 · Clinical-Code Evidence Matcher` (`R57.1` vs `BP 118/76`, `Lactate 1.1`, discharge narrative negation),
+     3. `03 · Cross-Facility & HIRA DUR Gate` (overlap timeline + duplicate active ingredient / 30-day refill / DDI checks),
+     4. `04 · Deterministic Routing Flow` (`Fast-Track <20` / `Coder Warning 20-59` / `Payer Review 60-100`) with a tactile interactive **`Simulate FHIR Fix`** toggle that animates the Folio live from `84 -> 06` and `$2,140 -> $680`.
+   - Paired with minimalist animated SVG routing paths (`stroke-dashoffset` scrubbed smoothly by `--scene-p`).
 
-Route labels live in one place, `src/lib/nav.ts` (`WORKSPACE_NAV`): sidebar items, the top-bar title, and each page's `<title>` all read from it.
+3. **`Published Context` (`#context`):**
+   - Returns to the open **Warm Paper** canvas (`#F6F4EE` light / `#0E1417` dark).
+   - The **Living Claim Folio** scales down cleanly to the margin as a compact clinical provenance stamp while three monumental print-magazine typographic spreads separated ONLY by `1px` hairlines present the cited baselines (zero boxed cards):
+     - **`20 to 40%`** (WHO, 2010 `[1]`),
+     - **`Up to 1/5`** (OECD, 2017 `[2]`),
+     - **`Since 2010`** (HIRA DUR, 2021 `[3]`).
+   - Scroll-scrubbed numeric and horizontal rule fills respond smoothly as the band moves through the viewport.
 
-### AppShell spec
-| Width | Sidebar | Top bar |
-| :--- | :--- | :--- |
-| `>= 1200px` | 264px expanded by default; toggle collapses to a 76px rail (width and flex-basis, 200ms `--ease-standard`); main area reflows | Toggle, page title (`h1`), facility/shift context pill, `Simulated FHIR Sandbox`, role pill, Reset seed, theme |
-| `768-1199px` | 76px rail by default (`data-sidebar="auto"`); toggle expands to 264px | Same; controls grow to 44px; bar compacts by its own width (container queries) |
-| `< 768px` | Hidden; burger opens a modal `<dialog>` drawer from the left (<= 85vw, scrim, Escape, scrim click, close button, route change, and resize to >= 768px all close it; Tab wraps inside; focus returns to the burger; page scroll locked) | Burger, page title, compact role pill, theme. Sandbox badge and context move to a strip under the bar; Reset seed moves into the drawer |
+4. **`Architecture Comparison with Live Interactive Workspaces` (`#comparison`):**
+   - Pure hairline typographic comparison ledger (`Claim Scrubber` vs `Post-Payment Sampling` vs `ClaimSmart Pre-Audit`) laid directly on the open paper canvas (zero outer box shadows or glow).
+   - Flows directly into the **Live Interactive Workspaces** index (`01 /coder`, `02 /auditor`, `03 /fhir-inspector`) structured as generous hairline editorial rows where hovering or focusing a row updates the traveling **Living Claim Folio** preview with live scenario metrics from `auditClaimBundle()`.
 
-- **Rail:** nav items are 44px pills that shrink to 44px circles; icons never move during the transition. Labels fade and are clipped but stay in the accessibility tree. Group titles become 20px hairlines. Hover or keyboard focus shows a tooltip to the right (`aria-hidden`, so names are not read twice). The Adjudication Queue icon carries a dot when claims are pended.
-- **Context pill:** static text, no hover or chevron: `{organization} · Morning Shift · Snapshot 08:50`. The organization follows the active role (`Metro General` for HC, `National Health Plan` for PA).
-- **Role switcher:** disclosure button showing `HC · Hospital Coder` or `PA · Payer Verifier`; Escape, outside click, and focus leaving all close it. HC submits claims; PA records adjudication decisions. A blocked action shows an inline `LockKeyhole` notice with a one-click switch (server-side `403` enforcement arrives in T16/T17).
-- **Footer:** `ClaimSmart / Pre-payment claim audit` and `Rules claimsmart-rules-1.0.0 · Risk index 0-100, not fraud probability`.
-- **Theme:** an inline boot script applies a saved dark theme before first paint; both areas share one `ThemeToggle`. `color-scheme` follows the theme so native controls match.
+5. **`References` (`#references`):**
+   - Clean two-column academic colophon listing numbered references `[1]` to `[4]` (WHO 2010, OECD 2017, HIRA DUR 2021, HL7 FHIR R4) on the left and the explicit `Simulated FHIR Sandbox` scope notice on the right.
 
-### Operational voice (both areas)
-- No tutorial or meta-instructions ("Edit X below to test...", "1. Pick a ...", "Select any resource below"). Labels name the object or the action: `Coded diagnoses`, `Clinical indicators`, `Substantiation checklist`, `Decision log`.
-- Sentence case for labels and buttons; Title Case only for proper names.
-- Buttons state the consequence (`Submit as coded (pends for payer review)`). Empty states give one short next step.
-- Coding and payer terms: principal/secondary diagnosis, clinical indicators, base DRG, pended, adjudication, addendum request, therapeutic duplication.
-- Tier labels come from `RISK_TIERS` in `src/lib/engine/risk-tiers.ts` (`Fast-track 0-19`, `Coder hold 20-59`, `Payer review 60-100`); components never type thresholds.
+6. **`Footer` (Monumental Deep Clinical Teal Closing Band):**
+   - Full-bleed Deep Clinical Teal (`#0B5D5B`) architectural footer where the **Living Claim Folio + ClaimSmart Seal** settles cleanly beside the `Instrument Serif` closing call to action (`"Verify clinical evidence before adjudication, not after denial."`), solid white primary CTA, structured workspace/section links, and an oversized edge-to-edge **`CLAIMSMART`** wordmark with subtle scroll parallax.
 
----
-
-## 7. Workbench Hierarchy & Evidence Graph (T15)
-
-Pattern sources: `Milkgraph` (`/trace` incident card + Evidence Graph, `components/trace/evidence-graph.tsx`), `AquaSeq-front` (`.data-table` with `data-label` stacked rows, `globals.css`).
-
-- **Sheets, not boxes:** `/coder` and `/auditor` panels are borderless `.ws-sheet` (`--bg-surface`, `--radius-md`) on `--bg-canvas`. Inside a sheet, structure comes from hairline rules (`--border-subtle`), the `--bg-subtle` table header well, and `.ws-chip` status tags. Borders stay on inputs, buttons, and filter controls (`--border-strong`, WCAG 1.4.11).
-- **One inverse focal card per view (`.focal-card`):** `/coder` shows the pre-submission result (route, score, billed vs base DRG, variance, sub-scores, Evidence Ratio Stamp, patient token). `/auditor` shows the active claim (verdict status, score, billed vs base, variance, stamp). It holds no interactive controls, so focus rings never need an inverse variant.
-- **Clinical data tables (`.data-table`):** coded diagnoses, clinical indicators (inline value inputs), discharge prescriptions with DUR status, triage queue, claimed codes vs FHIR evidence, substantiation checklist, cross-facility encounters, DUR alerts, decision log. The row header is a `th scope="row"`; every other cell carries `data-label`. Below `768px` the header row is visually hidden and each row stacks into label/value pairs (`.cell-stack` for long prose, `.cell-action` for row buttons). Queue rows select through a real button in the claim cell (`aria-pressed`); the whole row is also clickable for pointer users.
-- **FHIR & cross-claim evidence graph (`components/auditor/evidence-graph.tsx`):** plain SVG, no graph library. The pure projection lives in `src/lib/engine/evidence-graph.ts` (node ids are the same FHIR references the engines cite), with four layers: pseudonym token, facility encounters (this claim + paid history), claimed ICD-10 / DRG, FHIR evidence (Observation, Procedure, MedicationRequest, Composition, plus dashed `missing` placeholders). Status is never color only: nodes carry `MET`, `NOT MET`, `MISSING`, or `CONFLICT` tags. Layout is measured from the canvas width: four columns at `>= 660px`, stacked layers (2 or 3 per row) below. Clicking or focusing a finding in the Evidence trail sets it active (`aria-pressed`); its path renders at full opacity in `--accent-primary`, everything else drops to `opacity: 0.4`. `Show all paths` clears the focus. The SVG has a `title`/`desc` summary and a polite live region announces the active path.
+### Module Structure for Landing (`src/lib/landing/` & `src/components/landing/`)
+- `src/lib/landing/scroll.ts` (+ unit tests): pure scroll math (`clamp01`, `sceneProgress`, `stepIndex`, `lerp`, `folioTransformForScroll`).
+- `src/components/landing/smooth-scroll.tsx`: `Lenis` smooth scroll (disabled on reduced motion).
+- `src/components/landing/landing-splash.tsx`: crisp `750ms` editorial splash intro handing off seamlessly into the hero.
+- `src/components/landing/living-claim-folio.tsx`: the persistent, scroll-choreographed paper healthcare insurance dossier + ClaimSmart seal that travels from splash to footer.
+- `src/components/landing/landing-header.tsx`: flush top navbar morphing into a centered floating capsule navbar on scroll.
+- `src/components/landing/landing-overview.tsx`: Hero + scroll-scrubbed Pre-Payment Gap manifesto.
+- `src/components/landing/landing-specimen.tsx`: Pinned Audit Specimen + Deterministic Routing Flow + interactive FHIR fix.
+- `src/components/landing/landing-context.tsx`: Monumental hairline Published Context (WHO / OECD / HIRA).
+- `src/components/landing/landing-comparison.tsx`: Pure hairline Architecture Comparison + Live Interactive Workspaces preview ledger.
+- `src/components/landing/landing-references.tsx`: Numbered academic references + sandbox scope.
+- `src/components/shell/site-footer.tsx`: Monumental Deep Clinical Teal closing band.
 
 ---
 
-## 8. Landing Motion System (T21, extended in T22)
+## 5. Area 2: Operational Workspaces (`/coder`, `/auditor`, `/fhir-inspector`)
 
-Only one motion dependency: `lenis` for wheel inertia on `/` (`smooth-scroll.tsx`; touch stays native, anchors keep the native jump so focus moves, destroyed under reduced motion). Everything else is `requestAnimationFrame` plus CSS custom properties, so per-frame motion causes no React render.
-
-- **`useScrollScene(stepCount, mode)`** (`use-scroll-scene.ts`): one rAF per scroll/resize burst writes `--scene-p` (0..1) on the element; `activeStep` re-renders only when the band changes. Modes (pure `scrollProgress()`, unit-tested): `midline` (walkthrough chapters), `pinned` (hero sticky run), `stage` (report: 0 at the midline, 1 when its bottom meets the viewport bottom, so the pin and the progress end together), `through` (any block: enters at the bottom, leaves at the top). Reduced motion pins `--scene-p` to 1.
-- **`ScrollScene`** (`scroll-scene.tsx`): client wrapper that gives a server-rendered block its own `--scene-p`. Children use `.scene-rise` (lift and fade into place, keyed by `--i`) and `.scene-drift` (slow parallax after settling). CSS fallbacks show the settled layout without JS.
-- **`usePointerDrift()`** (`use-pointer-drift.ts`): `--mx` / `--my` (-1..1) on fine pointers only, rAF-batched.
-- **Scroll zones on `/`:** hero (155dvh pinned stage, sticky by its bottom edge when taller than the viewport via `--pin-gap`; six evidence chips at >= 1280px align from scattered diagonals, the dossier settles from `rotateX(6deg)`, the canvas curtain rises over the last 30%), report (300vh pinned split; manifesto lines light per band, progress rail, WHO / OECD / HIRA cards fill meters and tick readouts), walkthrough (beams on the signal rail, continuous chapter focus, vertical progress fill), FHIR marquee band (autoplay plus scroll offset), comparison (pipeline and row stagger, column highlight on hover), workspace ledger, references, closing wordmark slide.
-- **Values come from the engine:** chip values (BP 118/76, lactate 1.1, R57.1 +84, ketorolac 5d, token, 0d overlap), workspace preview badges, and walkthrough data all read `auditClaimBundle()` on the golden fixtures (`golden-audits.ts`). Benchmark figures are quoted verbatim; meters and readouts restate the same figure.
-- **Reduced motion:** no pin, no Lenis, no marquee loop or beam pulse, every transform removed and every line at full opacity.
-- **Landing header** (`landing-header.tsx`): 4 anchors (`Overview`, `Walkthrough`, `Comparison`, `References`) inline at `>= 1024px`, a 4-column 44px row below; active anchor from an `IntersectionObserver` (`aria-current="location"`); a 2px `--accent-primary` hairline scaled by `--scroll-progress`.
-
-### Shared primitives (`src/components/ui/`, sources in `docs/DESIGN-RESOURCES.md`)
-| Primitive | Pattern source | Used in |
-| :--- | :--- | :--- |
-| `AnimatedNumber` | React Bits `CountUp`, NumberFlow | Dossier score and tariff, report readouts, `/coder` focal card and checklist count, `/auditor` KPI strip, `/fhir-inspector` rule count and ledger matches |
-| `SlidingTabs` | 21st.dev / shadcn animated tab indicator | Walkthrough stages below 1024px, `/auditor` risk tier and workflow status filters, `/fhir-inspector` bundle presets. WAI-ARIA radio group (Arrow keys, Home, End) |
-| `SpotlightCard` | 21st.dev / Aceternity spotlight card | Report cards, pipeline steps, comparison ledger, workspace ledger, `/coder` narrative and result sheets, `/fhir-inspector` panels |
-| `FhirMarquee` | Magic UI `Marquee` | Divider between walkthrough and comparison |
-| `SignalBeam` | Magic UI `AnimatedBeam` | Walkthrough signal rail, flagged edges in the `/auditor` evidence graph |
-
-Walkthrough data is never typed by hand: every value in the specimen card (token, checklist, overlap dates, DUR results, sub-scores, tiers) comes from `auditClaimBundle()` on the golden fixtures and `RISK_TIERS`.
-
-## 9. T22 Surface Polish
-
-- **Canvas and cards:** light canvas `#F8FAFC`, subtle well `#F1F5F9`, text `#0F172A` / muted `#475569`, hairlines `rgb(226 232 240 / 0.8)`. `.ws-sheet` now carries a hairline border and `--shadow-card` (soft ambient `shadow-sm`). `--border-strong` is unchanged (>= 3:1 on the new canvas).
-- **Tier tones:** Rose for Payer review 60-100 (`#9F1239` on `#FFE4E6`), Amber for Coder hold 20-59 (`#92400E` on `#FEF3C7`), Emerald for Fast-track 0-19 (`#065F46` on `#D1FAE5`), each >= 6.9:1. Solid tones (`--tier-*-solid`) fill the risk meter and filter dots only, never text.
-- **Triage queue:** segmented filter bars (`.seg`, active segment lifts onto white with an inset `--border-strong` ring), faceted pill counts, compact risk meter (`RiskMeter`), selected-row 3px accent bar, hover inset bar (rows lift into cards below 768px), resolved-row flash and confirmation toast, empty state `All claims in this view have been resolved` with `Show resolved` / `All statuses`.
-- **AI status (`GeminiStatus`):** `Gemini Live · model · ms` (emerald), `Gemini analyzing` (accent, pulsing dot, shimmer on the affected field), `Gemini fallback · HTTP status · model` (amber, reason in the tooltip and screen-reader text), `Gemini ready`, `Lexicon only`.
-- **Landing:** sans display headline, hero ambience, and a 4-step triage pipeline preview (Ingest, Risk score, Tier routing, Human decision) computed from `auditClaimBundle()` on CLM-2026-0104. The step is labelled `Risk score`, not `AI risk score`: the score is the deterministic rules engine; Gemini only extracts narrative signals.
-- **Mono:** IBM Plex Mono stays limited to claim IDs, ICD-10 codes, FHIR references, currency in tables, and scores.
+Workspaces operate in **Calm Audit Ledger** mode (`ENERGY 1 / RHYTHM 2 / MOTION 1`):
+- **Layout:** Collapsible `AppShell` sidebar on desktop, clean drawer on mobile, crisp `.ws-sheet` sheets on `--bg-canvas`, and **one inverse focal card (`--bg-inverse`) per view** for the primary decision readout (risk score, tier, tariff variance).
+- **Tables & Filters:** `.data-table` editorial tables with hairline dividers, `tabular-nums` alignment, segmented filter pills (`SlidingTabs`), and explicit separation between **Risk Tier (`Payer review 60-100`)** and **Workflow Status (`Needs decision` vs `Resolved`)**.
+- **AI Status Clarity:** Gemini Flash narrative extraction and query drafting always display explicit live status (`Gemini Live`, `Gemini ready`, `Gemini fallback`, or `Lexicon only`) and never obscure deterministic risk scoring.
+- **Evidence Visualization:** Interactive SVG `EvidenceGraph` with directional signal edges on flagged contradictions, keyboard-accessible node selection, and responsive mobile fallback.
