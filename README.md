@@ -100,7 +100,7 @@ flowchart LR
 - **Module 1, `code-matcher.ts`:** checks each high-severity diagnosis against its rubric in `src/lib/demo/knowledge-base.ts` (objective markers in `Observation`, a required `Procedure`, contradicting phrases in the `Composition`), flags readmissions within 7 days in the same organ chapter as possible unbundling, and computes the tariff variance and a one-click alignment.
 - **Module 2, `cross-claim.ts`:** matches salted SHA-256 patient tokens against paid history to find inpatient stays at two facilities on overlapping dates and repeat billing of the same episode.
 - **Module 3, `dur-engine.ts`:** checks each `MedicationRequest` for duplicate active supply across facilities (more than 5 days left), 30-day quotas, daily dose limits, and the interaction pairs in the sandbox formulary. Modeled on South Korea's nationwide HIRA DUR program (Kim et al., 2021).
-- **Language models** are optional and bounded: Gemini 2.5 Flash may extract facts from the discharge note when `GEMINI_API_KEY` is set. Its output is Zod-validated, and scoring never depends on it. See [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md).
+- **Language models** are optional and bounded: a Gemini Flash model (discovered at runtime through `ListModels`, or pinned with `GEMINI_MODEL`) may extract facts from the discharge note when `GEMINI_API_KEY` is set. Its output is Zod-validated, and scoring never depends on it. See [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md).
 
 The risk index is a sum of rule penalties capped at 100. It ranks claims for human review; it is not a fraud probability.
 
@@ -225,4 +225,4 @@ Fonts: Newsreader, Plus Jakarta Sans, and IBM Plex Mono via Google Fonts, all un
 
 ### AI tools disclosure
 
-Built during the GenHacks 2026 hackathon period. Specifications and the first scaffold were written with Google Antigravity (Gemini); stages T13 to T18 were built with Kiro. The optional runtime extractor calls Google Gemini 2.5 Flash only when an operator sets `GEMINI_API_KEY`.
+Built during the GenHacks 2026 hackathon period. Specifications and the first scaffold were written with Google Antigravity (Gemini); stages T13 to T18 were built with Kiro. The optional runtime extractor calls a Google Gemini Flash model only when an operator sets `GEMINI_API_KEY`.
