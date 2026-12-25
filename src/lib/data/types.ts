@@ -1,6 +1,7 @@
 import type {
   AuditDecisionLogEntry,
   ErrorCode,
+  GeminiDiagnostics,
   QueueMetrics,
   VerdictStatus,
 } from "@/lib/api/schemas";
@@ -39,6 +40,19 @@ export interface PreviewOutcome {
   report: ExplainableAuditReport;
   geminiModelUsed: string | null;
   fallbackReason: string | null;
+  gemini: GeminiDiagnostics;
+}
+
+export interface ClarificationOutcome {
+  draft: ClarificationDraft;
+  gemini: GeminiDiagnostics;
+}
+
+/** Server Gemini setup from `GET /api/v1/meta`. Mock mode is never configured. */
+export interface GeminiSetup {
+  configured: boolean;
+  /** Models tried in order, for example `["gemini-2.5-flash", "gemini-2.5-flash-lite"]`. */
+  models: string[];
 }
 
 export interface CsvExport {
@@ -46,8 +60,11 @@ export interface CsvExport {
   blob: Blob;
 }
 
-/** `live`: SSE open. `connecting`: opening or retrying. `local`: mock mode, tabs sync over storage. */
-export type SyncStatus = "connecting" | "live" | "local";
+/**
+ * `live`: the last `GET /api/v1/events` poll answered. `connecting`: first poll pending or the
+ * last one failed. `paused`: tab hidden, polling stopped. `local`: mock mode, tabs sync over storage.
+ */
+export type SyncStatus = "connecting" | "live" | "paused" | "local";
 
 export interface SandboxAdapter {
   readonly mode: DataMode;
@@ -59,14 +76,14 @@ export interface SandboxAdapter {
     useGeminiExtractor: boolean,
     signal?: AbortSignal
   ): Promise<PreviewOutcome>;
-  /** `true` when the server holds a `GEMINI_API_KEY`. Always `false` in mock mode. */
-  loadGeminiStatus(): Promise<boolean>;
+  /** Whether the server holds a `GEMINI_API_KEY`, and which models it tries. */
+  loadGeminiStatus(): Promise<GeminiSetup>;
   /** Physician query or payer rationale drafted from the deterministic report. Writes nothing. */
   draftClarification(
     bundle: ClaimBundle,
     audience: ClarificationAudience,
     useGemini: boolean
-  ): Promise<ClarificationDraft>;
+  ): Promise<ClarificationOutcome>;
   submitClaim(bundle: ClaimBundle, coderNote: string): Promise<SubmitOutcome>;
   recordVerdict(claimId: string, verdict: AdjudicationVerdict, note: string): Promise<void>;
   resetSandbox(): Promise<void>;

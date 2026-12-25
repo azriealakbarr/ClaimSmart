@@ -1,12 +1,14 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { AuditDecisionLogEntry, QueueMetrics } from "@/lib/api/schemas";
+import type { AuditDecisionLogEntry, GeminiDiagnostics, QueueMetrics } from "@/lib/api/schemas";
 import { createSandboxAdapter } from "@/lib/data/adapter";
 import {
   errorMessage,
   type AdjudicationVerdict,
+  type ClarificationOutcome,
   type DataMode,
+  type GeminiSetup,
   type PreviewOutcome,
   type QueueItem,
   type SandboxAdapter,
@@ -15,10 +17,20 @@ import {
   type SyncStatus,
 } from "@/lib/data/types";
 import type { OperatorRole } from "@/lib/demo/operators";
-import type { ClarificationAudience, ClarificationDraft } from "@/lib/engine/clinical-clarification";
+import type { ClarificationAudience } from "@/lib/engine/clinical-clarification";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
 type LoadStatus = "loading" | "ready" | "error";
+
+/** Shared Gemini state, so every view shows the same truthful status. */
+interface GeminiState {
+  /** `null` until `GET /api/v1/meta` answers. */
+  setup: GeminiSetup | null;
+  /** Most recent call that actually reached Gemini (`live` or `fallback`). */
+  last: GeminiDiagnostics | null;
+  /** A Gemini-backed request is in flight. */
+  pending: boolean;
+}
 
 interface SandboxContextValue {
   mode: DataMode;
@@ -44,12 +56,12 @@ interface SandboxContextValue {
     useGeminiExtractor: boolean,
     signal?: AbortSignal
   ) => Promise<PreviewOutcome>;
-  loadGeminiStatus: () => Promise<boolean>;
+  gemini: GeminiState;
   draftClarification: (
     bundle: ClaimBundle,
     audience: ClarificationAudience,
     useGemini: boolean
-  ) => Promise<ClarificationDraft>;
+  ) => Promise<ClarificationOutcome>;
   /** Mutations reject with `DataError` (for example `FORBIDDEN`) for the calling view to show. */
   submitClaim: (bundle: ClaimBundle, coderNote: string) => Promise<SubmitOutcome>;
   recordAuditorVerdict: (claimId: string, verdict: AdjudicationVerdict, note: string) => Promise<void>;
@@ -82,6 +94,9 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
   const [activeRole, setActiveRoleState] = useState<OperatorRole>("HC");
   const [rolePending, setRolePending] = useState(true);
   const [resetPending, setResetPending] = useState(false);
+  const [geminiSetup, setGeminiSetup] = useState<GeminiSetup | null>(null);
+  const [geminiLast, setGeminiLast] = useState<GeminiDiagnostics | null>(null);
+  const [geminiInFlight, setGeminiInFlight] = useState(0);
   const requestSeq = useRef(0);
   const hasSnapshot = useRef(false);
 
@@ -115,6 +130,37 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
       setRolePending(false);
     }
   }, [adapter]);
+
+  useEffect(() => {
+    let cancelled = false;
+    adapter
+      .loadGeminiStatus()
+      .then((setup) => {
+        if (!cancelled) setGeminiSetup(setup);
+      })
+      .catch(() => {
+        if (!cancelled) setGeminiSetup({ configured: false, models: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [adapter]);
+
+  /** Runs a request that may call Gemini and records what the call did. */
+  const trackGemini = useCallback(
+    async <T extends { gemini: GeminiDiagnostics }>(requested: boolean, work: () => Promise<T>): Promise<T> => {
+      if (!requested) return work();
+      setGeminiInFlight((n) => n + 1);
+      try {
+        const result = await work();
+        if (result.gemini.status === "live" || result.gemini.status === "fallback") setGeminiLast(result.gemini);
+        return result;
+      } finally {
+        setGeminiInFlight((n) => n - 1);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void refresh();
@@ -208,16 +254,19 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
 
   const previewClaim = useCallback(
     (bundle: ClaimBundle, useGeminiExtractor: boolean, signal?: AbortSignal) =>
-      adapter.previewClaim(bundle, useGeminiExtractor, signal),
-    [adapter]
+      trackGemini(useGeminiExtractor, () => adapter.previewClaim(bundle, useGeminiExtractor, signal)),
+    [adapter, trackGemini]
   );
-
-  const loadGeminiStatus = useCallback(() => adapter.loadGeminiStatus(), [adapter]);
 
   const draftClarification = useCallback(
     (bundle: ClaimBundle, audience: ClarificationAudience, useGemini: boolean) =>
-      adapter.draftClarification(bundle, audience, useGemini),
-    [adapter]
+      trackGemini(useGemini, () => adapter.draftClarification(bundle, audience, useGemini)),
+    [adapter, trackGemini]
+  );
+
+  const gemini = useMemo<GeminiState>(
+    () => ({ setup: geminiSetup, last: geminiLast, pending: geminiInFlight > 0 }),
+    [geminiSetup, geminiLast, geminiInFlight]
   );
 
   const dismissShellError = useCallback(() => setShellError(null), []);
@@ -240,7 +289,7 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
       resetPending,
       resetSandbox,
       previewClaim,
-      loadGeminiStatus,
+      gemini,
       draftClarification,
       submitClaim,
       recordAuditorVerdict,
@@ -261,7 +310,7 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
       resetPending,
       resetSandbox,
       previewClaim,
-      loadGeminiStatus,
+      gemini,
       draftClarification,
       submitClaim,
       recordAuditorVerdict,

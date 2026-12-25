@@ -16,7 +16,7 @@ export function POST(request: Request) {
   return handle(async () => {
     const { bundle, audience, useGemini } = await readJsonBody(request, ClarificationRequestSchema);
     const report = auditClaimBundle(bundle, listHistoricalLedger());
-    const draft = await draftClarification(bundle, report, audience, useGemini);
-    return ok(ClarificationDataSchema, { draft, geminiConfigured: readGeminiApiKey() !== null });
+    const { draft, gemini } = await draftClarification(bundle, report, audience, useGemini);
+    return ok(ClarificationDataSchema, { draft, gemini, geminiConfigured: readGeminiApiKey() !== null });
   });
 }

@@ -2,7 +2,7 @@ import { MetaDataSchema, MetaQuerySchema } from "@/lib/api/schemas";
 import { SANDBOX_SHIFT } from "@/lib/demo/operators";
 import { CLAIMSMART_ENGINE_VERSION } from "@/lib/engine/audit-claim";
 import { countByTier } from "@/lib/data/queue-metrics";
-import { readGeminiApiKey } from "@/lib/engine/gemini-client";
+import { readGeminiApiKey, resolveGeminiModelChain } from "@/lib/engine/gemini-client";
 import { listAuditedClaims } from "@/lib/server/claims";
 import { countAuditLog, getSeededAt } from "@/lib/server/db";
 import { handle, ok, readQuery } from "@/lib/server/http";
@@ -21,6 +21,7 @@ export function GET(request: Request) {
       snapshotLabel: `Simulated FHIR Sandbox · ${SANDBOX_SHIFT.shift} ${SANDBOX_SHIFT.snapshot}`,
       seededAt: getSeededAt(),
       geminiConfigured: readGeminiApiKey() !== null,
+      geminiModels: resolveGeminiModelChain().models,
       counts: {
         claims: claims.length,
         byTier: countByTier(claims),
