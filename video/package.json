@@ -1,0 +1,31 @@
+{
+  "name": "claimsmart-pitch-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Remotion studio for the ClaimSmart GenHacks 2026 demo and pitch video. Not part of the Next.js app build.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "studio": "remotion studio",
+    "compositions": "remotion compositions",
+    "render": "remotion render ClaimSmartPitch out/claimsmart-pitch.mp4 --codec=h264",
+    "still": "remotion still ClaimSmartPitch out/still.png --frame=1500",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "6.0.0",
+    "@fontsource/instrument-serif": "6.0.0",
+    "@fontsource/plus-jakarta-sans": "6.0.0",
+    "@remotion/cli": "4.0.551",
+    "qrcode": "1.5.4",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.1.12",
+    "typescript": "5.9.2"
+  }
+}
