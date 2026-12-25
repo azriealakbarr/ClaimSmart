@@ -166,9 +166,10 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(gemini).toMatchObject({ status: "live", model: "gemini-3.8-flash", httpStatus: 200, attempts: 1 });
     expect(calls).toHaveLength(1);
     const [generate] = calls;
-    expect(generate?.url).toBe(
+        expect(generate?.url).toBe(
       "https://googleapis.com"
     );
+
     expect(generate?.url).not.toContain("header-key");
     expect(generate?.headers.get("x-goog-api-key")).toBe("header-key");
     const body = RequestBodySchema.parse(JSON.parse(generate?.body ?? "{}"));
@@ -258,7 +259,7 @@ clarificationRequest({ bundle: OVERLAP_BUNDLE, audience: "payer_determination" }
 );
 const { draft } = await readDraft(res);
 expect(draft.generationMode).toBe("deterministic-template");
-expect(draft.memo).toContain(Risk ${report.totalScore}/100);
+expect(draft.memo).toContain(`Risk ${report.totalScore}/100`);
 expect(draft.memo).toContain(report.engineVersion);
 expect(draft.citedFhirRefs).toEqual(expect.arrayContaining(["Encounter/enc-0109", "PriorClaim/CLM-2026-0088"]));
 });
