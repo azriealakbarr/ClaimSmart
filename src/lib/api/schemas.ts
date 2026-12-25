@@ -277,7 +277,19 @@ export const ClaimDetailDataSchema = z.object({
   history: z.array(AuditDecisionLogEntrySchema),
 });
 
-export const PreviewDataSchema = z.object({ report: ExplainableAuditReportSchema });
+export const PreviewDataSchema = z.object({
+  report: ExplainableAuditReportSchema,
+  /** Gemini model that extracted the narrative signals, `null` for the deterministic lexicon. */
+  geminiModelUsed: z.string().nullable().optional(),
+  /** Why a requested Gemini extraction fell back to the lexicon. Never contains the API key. */
+  fallbackReason: z.string().nullable().optional(),
+});
+
+/** Any Gemini model ID (`gemini-2.5-flash`, `gemini-flash-latest`, ...) or the deterministic template. */
+const GenerationModeSchema = z.union([
+  z.literal("deterministic-template"),
+  z.custom<`gemini-${string}`>((value) => typeof value === "string" && /^gemini-[a-z0-9.-]+$/.test(value)),
+]);
 
 export const ClarificationDataSchema = z.object({
   draft: z.object({
@@ -285,7 +297,7 @@ export const ClarificationDataSchema = z.object({
     subject: z.string().min(1).max(160),
     memo: z.string().min(1).max(500),
     citedFhirRefs: z.array(z.string()),
-    generationMode: z.enum(["gemini-2.5-flash", "deterministic-template"]),
+    generationMode: GenerationModeSchema,
   }),
   geminiConfigured: z.boolean(),
 });
@@ -302,6 +314,9 @@ export const VerdictDataSchema = z.object({
   verdict: AdjudicationVerdictSchema,
   updatedTariffUsd: z.number().nonnegative(),
   logEntry: AuditDecisionLogEntrySchema,
+  /** Stored bundle and re-audited report after the decision, so clients can apply it without a refetch. */
+  bundle: ClaimBundleSchema,
+  report: ExplainableAuditReportSchema,
 });
 
 export const AuditLogListDataSchema = z.object({ items: z.array(AuditDecisionLogEntrySchema) });

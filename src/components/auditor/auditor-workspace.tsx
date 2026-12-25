@@ -17,6 +17,7 @@ import {
 import { EvidenceGraph } from "@/components/auditor/evidence-graph";
 import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, RiskTierBadge } from "@/components/ui/risk-badge";
+import type { VerdictStatus } from "@/lib/api/schemas";
 import { VERDICT_LABELS } from "@/lib/data/queue-metrics";
 import { errorMessage, isForbidden, type AdjudicationVerdict } from "@/lib/data/types";
 import { OPERATORS } from "@/lib/demo/operators";
@@ -27,6 +28,22 @@ import { RISK_TIERS, type RiskTierCode } from "@/lib/engine/risk-tiers";
 import { workspaceTitle } from "@/lib/nav";
 
 type QueueFilter = "ALL" | RiskTierCode;
+
+/** Workflow status, independent of the risk tier: only `PENDING_REVIEW` still needs a payer decision. */
+type StatusFilter = "ALL" | "NEEDS_DECISION" | "RESOLVED";
+
+const STATUS_FILTERS: readonly StatusFilter[] = ["ALL", "NEEDS_DECISION", "RESOLVED"];
+
+const STATUS_FILTER_LABELS: Record<StatusFilter, string> = {
+  ALL: "All statuses",
+  NEEDS_DECISION: "Needs decision",
+  RESOLVED: "Resolved",
+};
+
+function matchesStatus(verdict: VerdictStatus, filter: StatusFilter): boolean {
+  if (filter === "ALL") return true;
+  return filter === "NEEDS_DECISION" ? verdict === "PENDING_REVIEW" : verdict !== "PENDING_REVIEW";
+}
 
 const CONFLICT_LABELS = {
   NONE: "None",
@@ -78,6 +95,7 @@ export function AuditorWorkspace() {
     draftClarification,
   } = useSandbox();
   const [filter, setFilter] = useState<QueueFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedClaimId, setSelectedClaimId] = useState<string>(
     () => searchParams.get("claim") ?? "CLM-2026-0109"
@@ -101,6 +119,7 @@ export function AuditorWorkspace() {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
       if (filter !== "ALL" && item.report.tier.code !== filter) return false;
+      if (!matchesStatus(item.verdict, statusFilter)) return false;
       if (!q) return true;
       return (
         item.bundle.claim.claimId.toLowerCase().includes(q) ||
@@ -110,7 +129,7 @@ export function AuditorWorkspace() {
         )
       );
     });
-  }, [items, filter, searchQuery]);
+  }, [items, filter, statusFilter, searchQuery]);
 
   const activeItem = useMemo(() => {
     return (
@@ -124,6 +143,13 @@ export function AuditorWorkspace() {
   const tierCount = (code: RiskTierCode) => metrics?.byTier[code] ?? 0;
   const fastTrackCount = tierCount("FAST_TRACK");
   const payerReviewCount = tierCount("TIER_2_AUDITOR_FLAG");
+  const highRiskTier = RISK_TIERS.find((tier) => tier.code === "TIER_2_AUDITOR_FLAG");
+  const needsDecisionCount = metrics?.pendingReview ?? items.filter((i) => i.verdict === "PENDING_REVIEW").length;
+  const statusCount: Record<StatusFilter, number> = {
+    ALL: queueTotal,
+    NEEDS_DECISION: needsDecisionCount,
+    RESOLVED: queueTotal - needsDecisionCount,
+  };
   const totalVarianceAtRisk = metrics?.totalTariffVarianceUsd ?? 0;
   const isPayer = activeRole === "PA";
 
@@ -200,12 +226,26 @@ export function AuditorWorkspace() {
     return "Request clinical addendum";
   };
 
+  /** What the selected decision does to tariff, workflow status, and risk score. */
+  const decisionEffect = (status: AdjudicationVerdict) => {
+    if (!activeItem) return "";
+    const { claim: billed } = activeItem.bundle;
+    const score = activeItem.report.totalScore;
+    if (status === "ADJUSTED_TO_BASE_DRG") {
+      return `Lowers the tariff from ${usd(billed.claimedTariffUsd)} to base ${billed.baseDrgCode} (${usd(billed.baseTariffUsd)}), sets status to ${VERDICT_LABELS[status]}, and re-scores the risk on the adjusted claim.`;
+    }
+    if (status === "APPROVED_BY_AUDITOR") {
+      return `Pays ${billed.drgCode} at ${usd(billed.claimedTariffUsd)} and sets status to ${VERDICT_LABELS[status]}. Billed codes and risk score ${score} stay as they are.`;
+    }
+    return `Sets status to ${VERDICT_LABELS[status]} and returns the query to the hospital. Billed codes, tariff, and risk score ${score} stay as they are.`;
+  };
+
   const report = activeItem?.report;
   const claim = activeItem?.bundle.claim;
 
   return (
     <div className="space-y-6">
-      <dl aria-label="Queue metrics" className="ws-sheet ws-stats">
+      <dl aria-label="Queue metrics" className="ws-sheet ws-stats" data-count="5">
         <div className="ws-stat">
           <dt>Claims in queue</dt>
           <dd>{queueTotal}</dd>
@@ -217,8 +257,16 @@ export function AuditorWorkspace() {
           </dd>
         </div>
         <div className="ws-stat">
-          <dt>Payer review</dt>
+          <dt>Needs decision</dt>
+          <dd>{needsDecisionCount}</dd>
+          <span className="ws-stat-note">Workflow status Pended</span>
+        </div>
+        <div className="ws-stat">
+          <dt>High-risk tier</dt>
           <dd style={{ color: "var(--tier-crit-fg)" }}>{payerReviewCount}</dd>
+          <span className="ws-stat-note">
+            Risk score {highRiskTier ? `${highRiskTier.shortLabel} ${highRiskTier.rangeLabel}` : ""}
+          </span>
         </div>
         <div className="ws-stat">
           <dt>Tariff variance at risk</dt>
@@ -237,42 +285,72 @@ export function AuditorWorkspace() {
         </div>
 
         <div className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by risk tier">
-            {(
-              [
-                { id: "ALL", label: "All", count: queueTotal },
-                ...[...RISK_TIERS].reverse().map((tier) => ({
-                  id: tier.code,
-                  label: `${tier.shortLabel} ${tier.rangeLabel}`,
-                  count: tierCount(tier.code),
-                })),
-              ] satisfies { id: QueueFilter; label: string; count: number }[]
-            ).map((tab) => {
-              const active = filter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setFilter(tab.id)}
-                  className="dossier-transition inline-flex min-h-[44px] items-center gap-2 border px-3 py-1.5 text-xs font-bold lg:min-h-[40px]"
-                  style={{
-                    borderRadius: "var(--radius-sm)",
-                    backgroundColor: active ? "var(--accent-soft)" : "var(--bg-surface)",
-                    borderColor: active ? "var(--accent-primary)" : "var(--border-strong)",
-                    color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
-                  }}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className="tabular-nums font-mono-code"
-                    style={{ color: active ? "inherit" : "var(--text-muted)" }}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by risk tier">
+              {(
+                [
+                  { id: "ALL", label: "All tiers", count: queueTotal },
+                  ...[...RISK_TIERS].reverse().map((tier) => ({
+                    id: tier.code,
+                    label: `${tier.shortLabel} ${tier.rangeLabel}`,
+                    count: tierCount(tier.code),
+                  })),
+                ] satisfies { id: QueueFilter; label: string; count: number }[]
+              ).map((tab) => {
+                const active = filter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFilter(tab.id)}
+                    className="dossier-transition inline-flex min-h-[44px] items-center gap-2 border px-3 py-1.5 text-xs font-bold lg:min-h-[40px]"
+                    style={{
+                      borderRadius: "var(--radius-sm)",
+                      backgroundColor: active ? "var(--accent-soft)" : "var(--bg-surface)",
+                      borderColor: active ? "var(--accent-primary)" : "var(--border-strong)",
+                      color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
+                    }}
                   >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+                    <span>{tab.label}</span>
+                    <span
+                      className="tabular-nums font-mono-code"
+                      style={{ color: active ? "inherit" : "var(--text-muted)" }}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by workflow status">
+              {STATUS_FILTERS.map((id) => {
+                const active = statusFilter === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStatusFilter(id)}
+                    className="dossier-transition inline-flex min-h-[44px] items-center gap-2 border px-3 py-1.5 text-xs font-bold lg:min-h-[40px]"
+                    style={{
+                      borderRadius: "var(--radius-sm)",
+                      backgroundColor: active ? "var(--accent-soft)" : "var(--bg-surface)",
+                      borderColor: active ? "var(--accent-primary)" : "var(--border-strong)",
+                      color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
+                    }}
+                  >
+                    <span>{STATUS_FILTER_LABELS[id]}</span>
+                    <span
+                      className="tabular-nums font-mono-code"
+                      style={{ color: active ? "inherit" : "var(--text-muted)" }}
+                    >
+                      {statusCount[id]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="relative md:w-72">
@@ -303,12 +381,13 @@ export function AuditorWorkspace() {
               <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
                 No claims match
               </h3>
-              <p className="text-xs">Nothing in this tier matches the search.</p>
+              <p className="text-xs">Nothing matches this tier, status, and search.</p>
             </div>
             <button
               type="button"
               onClick={() => {
                 setFilter("ALL");
+                setStatusFilter("ALL");
                 setSearchQuery("");
               }}
               className="dossier-transition min-h-[44px] border px-4 py-1.5 text-xs font-bold"
@@ -670,6 +749,7 @@ export function AuditorWorkspace() {
                   </label>
                   <select
                     id="verdict-select"
+                    aria-describedby="verdict-effect"
                     value={verdictChoice}
                     onChange={(e) => {
                       if (isDecisionOption(e.target.value)) setVerdictChoice(e.target.value);
@@ -683,6 +763,9 @@ export function AuditorWorkspace() {
                       </option>
                     ))}
                   </select>
+                  <p id="verdict-effect" aria-live="polite" className="mt-1.5 text-[11px] leading-snug" style={{ color: "var(--text-muted)" }}>
+                    {decisionEffect(verdictChoice)}
+                  </p>
                 </div>
                 <div>
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -693,7 +776,7 @@ export function AuditorWorkspace() {
                       {rationaleDraft && rationaleDraft.claimId === claim.claimId ? (
                         <span
                           className="ws-chip"
-                          data-tone={rationaleDraft.generationMode === "gemini-2.5-flash" ? "accent" : undefined}
+                          data-tone={rationaleDraft.generationMode === "deterministic-template" ? undefined : "accent"}
                         >
                           {rationaleDraft.generationMode}
                         </span>
@@ -805,7 +888,7 @@ export function AuditorWorkspace() {
             </thead>
             <tbody>
               {decisionLog.slice(0, 8).map((entry) => (
-                <tr key={entry.id}>
+                <tr key={`${entry.id}-${entry.claimId}-${entry.timestampIso}`}>
                   <th scope="row" className="cell-primary font-mono-code tabular-nums whitespace-nowrap text-xs">
                     {formatLogTime(entry.timestampIso)}
                   </th>

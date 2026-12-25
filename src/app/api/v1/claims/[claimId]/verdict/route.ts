@@ -19,7 +19,14 @@ export function POST(request: Request, { params }: RouteContext) {
     );
     const { claimId } = await params;
     const { verdict, note } = await readJsonBody(request, VerdictRequestSchema);
-    const { updatedTariffUsd, logEntry } = adjudicateClaim(claimId, verdict, note, session);
-    return ok(VerdictDataSchema, { claimId, verdict, updatedTariffUsd, logEntry });
+    const { claim, updatedTariffUsd, logEntry } = adjudicateClaim(claimId, verdict, note, session);
+    return ok(VerdictDataSchema, {
+      claimId,
+      verdict,
+      updatedTariffUsd,
+      logEntry,
+      bundle: claim.bundle,
+      report: claim.report,
+    });
   });
 }

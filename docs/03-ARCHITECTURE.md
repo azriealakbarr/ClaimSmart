@@ -79,7 +79,7 @@ flowchart LR
   - `0 - 19` -> `FAST_TRACK` (*Straight-Through Processing*)
   - `20 - 59` -> `TIER_1_CODER_WARNING` (*Pre-Submission Clarification Required*)
   - `60 - 100` -> `TIER_2_AUDITOR_FLAG` (*Flagged High-Risk for Payer Verifier*)
-- Every audit result stamps `engineVersion: "claimsmart-rules-1.0.0"`, `extractionSource: "deterministic-lexicon" | "gemini-2.5-flash"`, and `executionTimeMs`.
+- Every audit result stamps `engineVersion: "claimsmart-rules-1.0.0"`, `extractionMode: "deterministic-lexicon" | "gemini-structured"` (the preview response names the Gemini model in `geminiModelUsed`), and `executionTimeMs`.
 
 ## 3. Optional Gemini Structured Clinical Extractor (`src/lib/engine/llm-extractor.ts`)
 - Called **only** via `POST /api/audit` when `useLlmExtractor: true` AND `process.env.GEMINI_API_KEY` is configured.

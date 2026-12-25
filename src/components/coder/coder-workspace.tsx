@@ -18,10 +18,11 @@ import {
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
 import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
-import { errorMessage, isForbidden } from "@/lib/data/types";
+import { errorMessage, isForbidden, type PreviewOutcome } from "@/lib/data/types";
 import { FORMULARY_CATALOG, ICD10_CATALOG } from "@/lib/demo/knowledge-base";
 import { OPERATORS } from "@/lib/demo/operators";
 import { useSandbox } from "@/lib/demo/store";
+import { geminiStatusLabel, geminiToggleCopy, previewBanner } from "@/lib/demo/gemini-copy";
 import { useDraftReport } from "@/lib/demo/use-draft-report";
 import {
   applySuggestedClinicalFix,
@@ -118,10 +119,19 @@ export function CoderWorkspace() {
   const [newDrugDays, setNewDrugDays] = useState<string>("5");
 
   const [formError, setFormError] = useState<string | null>(null);
-  const [statusBanner, setStatusBanner] = useState<{ text: string; queueLink: boolean } | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{
+    text: string;
+    queueLink: boolean;
+    tone?: "fast" | "warn";
+  } | null>(null);
   const [apiLoading, setApiLoading] = useState<boolean>(false);
   const [useGeminiToggle, setUseGeminiToggle] = useState<boolean>(false);
-  const [serverReport, setServerReport] = useState<ExplainableAuditReport | null>(null);
+  // Keyed by the exact draft it scored: background queue refreshes leave it alone, while an edit
+  // or a different claim changes the key and drops it.
+  const [serverPreview, setServerPreview] = useState<{ draftKey: string; outcome: PreviewOutcome } | null>(
+    null
+  );
+  const [activeGeminiModel, setActiveGeminiModel] = useState<string | null>(null);
   const [submitPending, setSubmitPending] = useState<boolean>(false);
   const [forbiddenMessage, setForbiddenMessage] = useState<string | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
@@ -158,7 +168,6 @@ export function CoderWorkspace() {
   useEffect(() => {
     if (!storedBundleKey) return;
     setDraft(ClaimBundleSchema.parse(JSON.parse(storedBundleKey)));
-    setServerReport(null);
     setFormError(null);
     setQueryDraft(null);
     setQueryNote("");
@@ -166,10 +175,9 @@ export function CoderWorkspace() {
   }, [storedBundleKey]);
 
   const draftReport = useDraftReport(draft, storedItem);
+  const draftKey = useMemo(() => (draft ? JSON.stringify(draft) : null), [draft]);
   const liveReport =
-    serverReport && draft && serverReport.claimId === draft.claim.claimId
-      ? serverReport
-      : draftReport.report;
+    serverPreview && serverPreview.draftKey === draftKey ? serverPreview.outcome.report : draftReport.report;
 
   if (!draft || !liveReport) {
     return <WorkspaceSkeleton label="Loading claim" />;
@@ -209,7 +217,6 @@ export function CoderWorkspace() {
 
   const handleAddCondition = () => {
     setFormError(null);
-    setServerReport(null);
     if (draft.conditions.some((c) => c.icd10Code === newIcd10)) {
       setFormError(`${newIcd10} is already coded on this claim.`);
       return;
@@ -230,13 +237,11 @@ export function CoderWorkspace() {
 
   const handleRemoveCondition = (condId: string) => {
     setFormError(null);
-    setServerReport(null);
     applyConditions(draft.conditions.filter((c) => c.id !== condId));
   };
 
   const handleVitalChange = (obsId: string, rawVal: string) => {
     setFormError(null);
-    setServerReport(null);
     const parsed = Number(rawVal);
     if (rawVal.trim() === "" || Number.isNaN(parsed) || parsed < 0 || parsed > 400) {
       setFormError("Enter an observation value from 0 to 400.");
@@ -252,7 +257,6 @@ export function CoderWorkspace() {
 
   const handleToggleProcedure = (procTemplate: (typeof AVAILABLE_PROCEDURES)[number]) => {
     setFormError(null);
-    setServerReport(null);
     const exists = draft.procedures.some((p) => p.code === procTemplate.code);
     const nextProcedures = exists
       ? draft.procedures.filter((p) => p.code !== procTemplate.code)
@@ -272,7 +276,6 @@ export function CoderWorkspace() {
   const handleAddMedication = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    setServerReport(null);
     const dose = Number(newDrugDose);
     const freq = Number(newDrugFreq);
     const days = Number(newDrugDays);
@@ -306,7 +309,6 @@ export function CoderWorkspace() {
 
   const handleRemoveMedication = (rxId: string) => {
     setFormError(null);
-    setServerReport(null);
     setDraft({
       ...draft,
       medicationRequests: draft.medicationRequests.filter((rx) => rx.id !== rxId),
@@ -316,7 +318,6 @@ export function CoderWorkspace() {
   const handleApplyFix = () => {
     if (!fix) return;
     setFormError(null);
-    setServerReport(null);
     const label = fixActionLabel(fix, draft.claim.drgCode);
     const removed = fix.removeConditionIcd10Codes.length
       ? ` ${fix.removeConditionIcd10Codes.join(", ")} removed.`
@@ -329,12 +330,11 @@ export function CoderWorkspace() {
     setApiLoading(true);
     setFormError(null);
     try {
-      const report = await previewClaim(draft, useGeminiToggle);
-      setServerReport(report);
-      setStatusBanner({
-        text: `Pre-audit: ${report.clinicalSignals.extractionMode} extraction, ${report.rulesEvaluatedCount} rules, risk ${report.totalScore}.`,
-        queueLink: false,
-      });
+      const requested = useGeminiToggle && geminiConfigured === true;
+      const outcome = await previewClaim(draft, requested);
+      setServerPreview({ draftKey: JSON.stringify(draft), outcome });
+      if (outcome.geminiModelUsed) setActiveGeminiModel(outcome.geminiModelUsed);
+      setStatusBanner({ ...previewBanner(outcome, requested), queueLink: false });
     } catch (error) {
       setFormError(`Pre-audit failed: ${errorMessage(error)}`);
     } finally {
@@ -347,7 +347,11 @@ export function CoderWorkspace() {
     setQueryError(null);
     setCopied(false);
     try {
-      const next = await draftClarification(draft, "physician_query", useGeminiToggle);
+      const next = await draftClarification(
+        draft,
+        "physician_query",
+        useGeminiToggle && geminiConfigured === true
+      );
       setQueryDraft(next);
       setQueryNote(next.memo);
     } catch (error) {
@@ -395,14 +399,8 @@ export function CoderWorkspace() {
   const patient = draft.patient;
   const variance = liveReport.tariffVarianceUsd;
   const signals = liveReport.clinicalSignals;
-  const geminiStatusLabel =
-    mode === "mock"
-      ? "Lexicon only (mock mode)"
-      : geminiConfigured === null
-        ? "Checking Gemini"
-        : geminiConfigured
-          ? "Gemini 2.5 Flash ready"
-          : "Lexicon only (no GEMINI_API_KEY)";
+  const geminiChip = geminiStatusLabel(mode, geminiConfigured, activeGeminiModel);
+  const geminiToggle = geminiToggleCopy(mode, geminiConfigured);
   const checksFor = (predicate: (item: ExplainableAuditReport["evidenceChecklist"][number]) => boolean) =>
     liveReport.evidenceChecklist.filter(predicate);
 
@@ -496,12 +494,16 @@ export function CoderWorkspace() {
           className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-sm font-medium"
           style={{
             borderRadius: "var(--radius-sm)",
-            backgroundColor: "var(--tier-fast-bg)",
-            color: "var(--tier-fast-fg)",
+            backgroundColor: statusBanner.tone === "warn" ? "var(--tier-warn-bg)" : "var(--tier-fast-bg)",
+            color: statusBanner.tone === "warn" ? "var(--tier-warn-fg)" : "var(--tier-fast-fg)",
           }}
         >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {statusBanner.tone === "warn" ? (
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
             <span>{statusBanner.text}</span>
           </div>
           {statusBanner.queueLink ? (
@@ -881,7 +883,7 @@ export function CoderWorkspace() {
                 <span className="ws-resource">Composition</span>
               </div>
               <span className="ws-chip" data-tone={geminiConfigured ? "accent" : undefined} aria-live="polite">
-                {geminiStatusLabel}
+                {geminiChip}
               </span>
             </div>
             <label htmlFor="clinical-narrative-textarea" className="mt-1 block text-xs" style={{ color: "var(--text-muted)" }}>
@@ -892,7 +894,6 @@ export function CoderWorkspace() {
               rows={4}
               value={draft.composition.clinicalNarrative}
               onChange={(e) => {
-                setServerReport(null);
                 setDraft({
                   ...draft,
                   composition: {
@@ -910,20 +911,20 @@ export function CoderWorkspace() {
                 <input
                   id="use-gemini-checkbox"
                   type="checkbox"
-                  checked={useGeminiToggle}
+                  checked={useGeminiToggle && !geminiToggle.disabled}
+                  disabled={geminiToggle.disabled}
                   onChange={(e) => setUseGeminiToggle(e.target.checked)}
                   className="h-4 w-4"
                 />
-                <span>
-                  {mode === "api"
-                    ? "Gemini extraction (falls back to the lexicon without GEMINI_API_KEY)"
-                    : "Gemini extraction (needs api mode; mock uses the lexicon)"}
+                <span style={geminiToggle.disabled ? { color: "var(--text-muted)" } : undefined}>
+                  {geminiToggle.label}
                 </span>
               </label>
 
               <button
                 type="button"
                 disabled={apiLoading}
+                aria-busy={apiLoading}
                 onClick={handleRunServerApi}
                 className="dossier-transition inline-flex min-h-[44px] items-center gap-1.5 border px-3.5 py-1.5 text-xs font-bold lg:min-h-[40px]"
                 style={{
@@ -990,7 +991,7 @@ export function CoderWorkspace() {
                 {queryDraft ? (
                   <span
                     className="ws-chip"
-                    data-tone={queryDraft.generationMode === "gemini-2.5-flash" ? "accent" : undefined}
+                    data-tone={queryDraft.generationMode === "deterministic-template" ? undefined : "accent"}
                   >
                     {queryDraft.generationMode}
                   </span>

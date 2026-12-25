@@ -38,6 +38,32 @@ function recordCall(input: Parameters<typeof fetch>[0], init?: RequestInit): Fet
   };
 }
 
+const DISCOVERED_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"];
+
+function listModelsResponse(names: readonly string[] = DISCOVERED_MODELS): Response {
+  return Response.json({
+    models: names.map((name) => ({ name: `models/${name}`, supportedGenerationMethods: ["generateContent"] })),
+  });
+}
+
+const isListModels = (call: FetchCall) => !call.url.includes(":generateContent");
+const modelOf = (call: FetchCall) => call.url.match(/models\/([^:]+):generateContent/)?.[1];
+
+/**
+ * Routes ListModels to `DISCOVERED_MODELS` and each generateContent call to `generate`.
+ * Records only generateContent calls. The discovery cache may skip ListModels after the first test.
+ */
+function mockGemini(generate: (call: FetchCall, index: number) => Response): FetchCall[] {
+  const calls: FetchCall[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const call = recordCall(input, init);
+    if (isListModels(call)) return listModelsResponse();
+    calls.push(call);
+    return generate(call, calls.length - 1);
+  });
+  return calls;
+}
+
 const RequestBodySchema = z.object({
   generationConfig: z.object({ thinkingConfig: z.object({ thinkingBudget: z.number() }).optional() }),
 });
@@ -73,25 +99,39 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
   });
 
   it("falls back cleanly to deterministic lexicon when GEMINI_API_KEY is unset", async () => {
-    const signals = await extractClinicalSignalsWithOptionalGemini(
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { signals, geminiModelUsed, fallbackReason } = await extractClinicalSignalsWithOptionalGemini(
       "Patient remained hemodynamically stable with mild dehydration and no signs of shock.",
       true
     );
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(signals.extractionMode).toBe("deterministic-lexicon");
     expect(signals.assertsHemodynamicStability).toBe(true);
     expect(signals.negatesShockOrHypotension).toBe(true);
+    expect(geminiModelUsed).toBeNull();
+    expect(fallbackReason).toBe("GEMINI_API_KEY is not set");
   });
 
-  it("parses structured JSON output when GEMINI_API_KEY is configured and endpoint responds", async () => {
+  it("reports no fallback reason when Gemini was not requested", async () => {
     process.env.GEMINI_API_KEY = "test-key";
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(geminiResponse(SIGNALS_JSON));
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const outcome = await extractClinicalSignalsWithOptionalGemini("Patient remained hemodynamically stable.", false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({ geminiModelUsed: null, fallbackReason: null });
+  });
 
-    const signals = await extractClinicalSignalsWithOptionalGemini(
+  it("parses structured JSON output from the first discovered model", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    mockGemini(() => geminiResponse(SIGNALS_JSON));
+
+    const { signals, geminiModelUsed, fallbackReason } = await extractClinicalSignalsWithOptionalGemini(
       "Patient remained hemodynamically stable.",
       true
     );
     expect(signals.extractionMode).toBe("gemini-structured");
     expect(signals.evidenceQuotes).toContain("hemodynamically stable");
+    expect(geminiModelUsed).toBe("gemini-2.5-flash");
+    expect(fallbackReason).toBeNull();
   });
 
   it("executes POST /api/audit on a valid FHIR R4 bundle and rejects invalid payloads with 400", async () => {
@@ -119,61 +159,65 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(badRes.status).toBe(400);
   });
 
-  it("calls gemini-2.5-flash with thinkingBudget 0 and a trimmed key in the header, not the URL", async () => {
-    process.env.GEMINI_API_KEY = "  test-key \n";
-    const calls: FetchCall[] = [];
+  it("discovers models with the trimmed key in the header, never the URL, and sends thinkingBudget 0", async () => {
+    process.env.GEMINI_API_KEY = "  header-key \n";
+    const all: FetchCall[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      calls.push(recordCall(input, init));
-      return geminiResponse(SIGNALS_JSON);
+      const call = recordCall(input, init);
+      all.push(call);
+      return isListModels(call) ? listModelsResponse() : geminiResponse(SIGNALS_JSON);
     });
 
-    const signals = await extractClinicalSignalsWithOptionalGemini("Patient remained hemodynamically stable.", true);
+    const { signals } = await extractClinicalSignalsWithOptionalGemini("Patient remained hemodynamically stable.", true);
 
     expect(signals.extractionMode).toBe("gemini-structured");
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toContain("/models/gemini-2.5-flash:generateContent");
-    expect(calls[0]?.url).not.toContain("test-key");
-    expect(calls[0]?.headers.get("x-goog-api-key")).toBe("test-key");
-    const body = RequestBodySchema.parse(JSON.parse(calls[0]?.body ?? "{}"));
+    expect(all).toHaveLength(2);
+    const [list, generate] = all;
+    expect(list?.url).toBe("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000");
+    expect(generate?.url).toContain("/models/gemini-2.5-flash:generateContent");
+    for (const call of all) {
+      expect(call.url).not.toContain("header-key");
+      expect(call.headers.get("x-goog-api-key")).toBe("header-key");
+    }
+    const body = RequestBodySchema.parse(JSON.parse(generate?.body ?? "{}"));
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
   });
 
-  it("retries once on gemini-2.0-flash (without thinkingConfig) when 2.5-flash is non-200", async () => {
+  it("fails over to the next discovered model when the first returns 404 NotFound", async () => {
     process.env.GEMINI_API_KEY = "test-key";
-    const calls: FetchCall[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      calls.push(recordCall(input, init));
-      return calls.length === 1 ? new Response("overloaded", { status: 503 }) : geminiResponse(SIGNALS_JSON);
-    });
+    const calls = mockGemini((_call, index) =>
+      index === 0 ? Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 }) : geminiResponse(SIGNALS_JSON)
+    );
 
-    const signals = await extractClinicalSignalsWithOptionalGemini("Patient remained hemodynamically stable.", true);
+    const { signals, geminiModelUsed } = await extractClinicalSignalsWithOptionalGemini(
+      "Patient remained hemodynamically stable.",
+      true
+    );
 
     expect(signals.extractionMode).toBe("gemini-structured");
-    expect(calls.map((c) => c.url.match(/models\/([^:]+)/)?.[1])).toEqual([
-      "gemini-2.5-flash",
-      "gemini-2.0-flash",
-    ]);
-    const retryBody = RequestBodySchema.parse(JSON.parse(calls[1]?.body ?? "{}"));
-    expect(retryBody.generationConfig.thinkingConfig).toBeUndefined();
+    expect(geminiModelUsed).toBe("gemini-2.0-flash");
+    expect(calls.map(modelOf)).toEqual(["gemini-2.5-flash", "gemini-2.0-flash"]);
   });
 
-  it("falls back to the lexicon when both models fail or the call throws", async () => {
+  it("falls back to the lexicon with a diagnostic reason when every model fails or the call throws", async () => {
     process.env.GEMINI_API_KEY = "test-key";
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response("", { status: 500 }))
-      .mockResolvedValueOnce(new Response("", { status: 429 }));
     const narrative = "Patient remained hemodynamically stable with no signs of shock.";
+    const calls = mockGemini(() => Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 }));
 
-    const afterNon200 = await extractClinicalSignalsWithOptionalGemini(narrative, true);
-    expect(afterNon200.extractionMode).toBe("deterministic-lexicon");
-    expect(afterNon200.assertsHemodynamicStability).toBe(true);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const afterNotFound = await extractClinicalSignalsWithOptionalGemini(narrative, true);
+    expect(afterNotFound.signals.extractionMode).toBe("deterministic-lexicon");
+    expect(afterNotFound.signals.assertsHemodynamicStability).toBe(true);
+    expect(afterNotFound.geminiModelUsed).toBeNull();
+    expect(afterNotFound.fallbackReason).toBe("Gemini gemini-2.5-pro returned HTTP 404 NOT_FOUND");
+    expect(calls).toHaveLength(3);
 
-    fetchSpy.mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+    vi.restoreAllMocks();
+    mockGemini(() => {
+      throw new DOMException("aborted", "AbortError");
+    });
     const afterAbort = await extractClinicalSignalsWithOptionalGemini(narrative, true);
-    expect(afterAbort.extractionMode).toBe("deterministic-lexicon");
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(afterAbort.signals.extractionMode).toBe("deterministic-lexicon");
+    expect(afterAbort.fallbackReason).toBe("Gemini gemini-2.5-flash timed out after 12s");
   });
 
   it("GET /api/v1/meta treats a whitespace-only GEMINI_API_KEY as unset", async () => {
@@ -226,16 +270,14 @@ describe("POST /api/v1/claims/clarification", () => {
     expect(draft.citedFhirRefs).toEqual(expect.arrayContaining(["Encounter/enc-0109", "PriorClaim/CLM-2026-0088"]));
   });
 
-  it("uses mocked Gemini 2.5 Flash, strips em dashes, and never sends patient PII upstream", async () => {
+  it("uses the discovered Gemini Flash model, strips em dashes, and never sends patient PII upstream", async () => {
     process.env.GEMINI_API_KEY = "test-key";
-    const calls: FetchCall[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      calls.push(recordCall(input, init));
-      return geminiResponse({
+    const calls = mockGemini(() =>
+      geminiResponse({
         subject: "Query \u2014 CLM-2026-0109 overlap",
         memo: "Please confirm the admission dates \u2014 the record overlaps another inpatient stay.",
-      });
-    });
+      })
+    );
 
     for (const bundle of [UPCODED_BUNDLE, OVERLAP_BUNDLE]) {
       for (const audience of ["physician_query", "payer_determination"] as const) {
@@ -269,7 +311,7 @@ describe("POST /api/v1/claims/clarification", () => {
 
   it("falls back to the template when Gemini returns off-schema output", async () => {
     process.env.GEMINI_API_KEY = "test-key";
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(geminiResponse({ memo: 42 }));
+    mockGemini(() => geminiResponse({ memo: 42 }));
     const res = await postClarification(
       clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "physician_query", useGemini: true })
     );

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
-import { generateGeminiJson, readGeminiApiKey } from "@/lib/engine/gemini-client";
+import { generateGeminiJson, readGeminiApiKey, type GeminiModelId } from "@/lib/engine/gemini-client";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
 export type ClarificationAudience = "physician_query" | "payer_determination";
@@ -10,7 +10,8 @@ export interface ClarificationDraft {
   subject: string;
   memo: string;
   citedFhirRefs: string[];
-  generationMode: "gemini-2.5-flash" | "deterministic-template";
+  /** The Gemini model ID that worded the memo, or the deterministic template. */
+  generationMode: GeminiModelId | "deterministic-template";
 }
 
 /** Matches the 500-character limit on `coderNote` and verdict `note` in `/api/v1`. */
@@ -241,18 +242,17 @@ export async function draftClarification(
   const apiKey = readGeminiApiKey();
   if (!useGemini || !apiKey) return template;
 
-  const result = await generateGeminiJson(
+  const outcome = await generateGeminiJson(
     apiKey,
     geminiPrompt(bundle, report, audience),
     DRAFT_RESPONSE_SCHEMA,
-    ["gemini-2.5-flash"]
+    GeminiDraftSchema
   );
-  const parsed = GeminiDraftSchema.safeParse(result?.json);
-  if (!parsed.success) return template;
+  if (!outcome.ok) return template;
   return {
     ...template,
-    subject: clamp(parsed.data.subject, SUBJECT_MAX_CHARS),
-    memo: clamp(parsed.data.memo, MEMO_MAX_CHARS),
-    generationMode: "gemini-2.5-flash",
+    subject: clamp(outcome.json.subject, SUBJECT_MAX_CHARS),
+    memo: clamp(outcome.json.memo, MEMO_MAX_CHARS),
+    generationMode: outcome.model,
   };
 }

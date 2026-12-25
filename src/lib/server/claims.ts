@@ -112,7 +112,7 @@ export function adjudicateClaim(
   verdict: "APPROVED_BY_AUDITOR" | "ADJUSTED_TO_BASE_DRG" | "ADDENDUM_REQUESTED",
   note: string,
   session: Session
-): { updatedTariffUsd: number; logEntry: AuditDecisionLogEntry } {
+): { claim: AuditedClaim; updatedTariffUsd: number; logEntry: AuditDecisionLogEntry } {
   const current = getAuditedClaim(claimId);
   const bundle: ClaimBundle =
     verdict === "ADJUSTED_TO_BASE_DRG"
@@ -142,5 +142,5 @@ export function adjudicateClaim(
       tariffUsd: bundle.claim.claimedTariffUsd,
     },
   });
-  return { updatedTariffUsd: bundle.claim.claimedTariffUsd, logEntry };
+  return { claim: getAuditedClaim(claimId), updatedTariffUsd: bundle.claim.claimedTariffUsd, logEntry };
 }

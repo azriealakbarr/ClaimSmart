@@ -40,7 +40,7 @@ export function useDraftReport(draft: ClaimBundle | null, stored: QueueItem | nu
     const controller = new AbortController();
     const timer = setTimeout(() => {
       previewClaim(draft, false, controller.signal)
-        .then((report) => {
+        .then(({ report }) => {
           setRemote({ key: draftKey, report });
           setFailure(null);
         })

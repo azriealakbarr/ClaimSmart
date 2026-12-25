@@ -34,6 +34,13 @@ export interface SubmitOutcome {
   report: ExplainableAuditReport;
 }
 
+/** Server pre-audit plus which extractor answered. Mock mode always reports the lexicon. */
+export interface PreviewOutcome {
+  report: ExplainableAuditReport;
+  geminiModelUsed: string | null;
+  fallbackReason: string | null;
+}
+
 export interface CsvExport {
   filename: string;
   blob: Blob;
@@ -51,7 +58,7 @@ export interface SandboxAdapter {
     bundle: ClaimBundle,
     useGeminiExtractor: boolean,
     signal?: AbortSignal
-  ): Promise<ExplainableAuditReport>;
+  ): Promise<PreviewOutcome>;
   /** `true` when the server holds a `GEMINI_API_KEY`. Always `false` in mock mode. */
   loadGeminiStatus(): Promise<boolean>;
   /** Physician query or payer rationale drafted from the deterministic report. Writes nothing. */

@@ -333,28 +333,32 @@ describe("POST /api/v1/claims/preview", () => {
 
   it("uses the Gemini structured extractor when requested and configured", async () => {
     process.env.GEMINI_API_KEY = "test-key";
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      Response.json({
-        candidates: [
-          {
-            content: {
-              parts: [
-                {
-                  text: JSON.stringify({
-                    assertsHemodynamicStability: true,
-                    negatesShockOrHypotension: true,
-                    mentionsMildDehydrationOnly: true,
-                    mentionsShockResuscitation: false,
-                    evidenceQuotes: ["hemodynamically stable"],
-                  }),
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).includes(":generateContent")
+        ? Response.json({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        assertsHemodynamicStability: true,
+                        negatesShockOrHypotension: true,
+                        mentionsMildDehydrationOnly: true,
+                        mentionsShockResuscitation: false,
+                        evidenceQuotes: ["hemodynamically stable"],
+                      }),
+                    },
+                  ],
                 },
-              ],
-            },
-          },
-        ],
-      })
+              },
+            ],
+          })
+        : Response.json({
+            models: [{ name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] }],
+          })
     );
-    const { report } = await expectSuccess(
+    const { report, geminiModelUsed, fallbackReason } = await expectSuccess(
       await postPreview(
         apiRequest("/claims/preview", {
           method: "POST",
@@ -364,6 +368,8 @@ describe("POST /api/v1/claims/preview", () => {
       PreviewDataSchema
     );
     expect(report.clinicalSignals.extractionMode).toBe("gemini-structured");
+    expect(geminiModelUsed).toBe("gemini-flash-latest");
+    expect(fallbackReason).toBeNull();
     expect(report.totalScore).toBe(84);
   });
 
