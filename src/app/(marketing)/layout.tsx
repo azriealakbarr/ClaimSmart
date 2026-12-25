@@ -1,5 +1,5 @@
+import { LandingHeader } from "@/components/landing/landing-header";
 import { SiteFooter } from "@/components/shell/site-footer";
-import { SiteHeader } from "@/components/shell/site-header";
 
 /** Area Landing: editorial chrome for `/` only. Workspaces use the AppShell. */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
@@ -8,7 +8,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
-      <SiteHeader />
+      <LandingHeader />
       <main id="main-content" tabIndex={-1} className="flex-1">
         {children}
       </main>
