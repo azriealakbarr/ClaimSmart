@@ -147,7 +147,7 @@ describe("GET /api/v1/meta", () => {
     expect(meta.engineVersion).toBe("claimsmart-rules-1.0.0");
     expect(meta.snapshotLabel).toContain("Simulated FHIR Sandbox");
     expect(meta.geminiConfigured).toBe(false);
-    expect(meta.geminiModels).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    expect(meta.geminiModels).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
     expect(meta.counts).toEqual({
       claims: 5,
       byTier: { FAST_TRACK: 2, TIER_1_CODER_WARNING: 0, TIER_2_AUDITOR_FLAG: 3 },
@@ -339,7 +339,7 @@ describe("POST /api/v1/claims/preview", () => {
     process.env.GEMINI_API_KEY = "test-key";
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-      String(input).endsWith("/models/gemini-2.5-flash:generateContent")
+      String(input).endsWith("/models/gemini-3.8-flash:generateContent")
         ? Response.json({
             usageMetadata: { promptTokenCount: 210, candidatesTokenCount: 48 },
             candidates: [
@@ -372,11 +372,11 @@ describe("POST /api/v1/claims/preview", () => {
       PreviewDataSchema
     );
     expect(report.clinicalSignals.extractionMode).toBe("gemini-structured");
-    expect(geminiModelUsed).toBe("gemini-2.5-flash");
+    expect(geminiModelUsed).toBe("gemini-3.8-flash");
     expect(fallbackReason).toBeNull();
     expect(gemini).toMatchObject({
       status: "live",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.8-flash",
       httpStatus: 200,
       promptTokenCount: 210,
       candidatesTokenCount: 48,
