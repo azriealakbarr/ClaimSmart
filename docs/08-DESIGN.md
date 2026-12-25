@@ -205,8 +205,13 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
 - **At `scrollY >= 48px` (Scrolling Down):** Smoothly transitions (`320ms cubic-bezier(0.2, 0.8, 0.2, 1)`) into a **centered floating capsule navbar** (`top: 14px`, `border-radius: 9999px`, `backdrop-filter: blur(14px)`, crisp hairline border and subtle elevation shadow) with an integrated hairline scroll-progress indicator.
 
 ### Splash Intro -> Seamless Hero Handoff
-- On initial landing load, the **ClaimSmart FHIR Cross-Check Seal**, typographic wordmark, sub-text, and a compact **Living Claim Folio** paper sheet assemble and hold for a readable `1500ms` beat.
-- A `700ms` FLIP morph (`cubic-bezier(0.22, 1, 0.36, 1)`) follows: the seal and wordmark `translate3d` + `scale` onto the measured navbar brand (`data-splash-brand-target`), the sub-text fades out (`opacity: 0`, `translateY(-6px)`), and the sheet expands onto the measured hero folio slot (`data-splash-folio-target`). The live navbar brand and folio stay at `opacity: 0` until the flight lands, then cross-fade in over `200ms` before the overlay unmounts.
+- On initial landing load, the **ClaimSmart FHIR Cross-Check Seal**, typographic wordmark and sub-text assemble while the live **Living Claim Folio** is FLIP-mapped (prefix `translate3d` + `scale` + `rotate` on its own transform) onto a compact slot below them, showing only `CLM-2026-0104` on the paper. The beat holds for a readable `1500ms`.
+- A `700ms` flight (`cubic-bezier(0.22, 1, 0.36, 1)`) follows, with no blank paper and no dwell at the destination:
+  - The seal ring and circular legend dissolve (`opacity: 0`, `scale(1.16)`, first `220ms`) while only the bare FHIR cross-check mark flies onto the navbar `BrandMark` (`data-splash-brand-target`).
+  - The wordmark wrapper flies onto the navbar wordmark with two stacked layers: the `Instrument Serif` splash layer fades out over the first `55%` of the move, and a `Plus Jakarta Sans` layer typeset from the live navbar style fades in from `25%` to `75%`, so it lands pixel-identical.
+  - The sub-text fades out (`opacity: 0`, `translateY(-6px)`).
+  - The folio expands into the hero slot (`data-splash-folio-target`) with `CLM-2026-0104` visible throughout; its two backing sheets fan out and its remaining rows (DRG, tariff, risk index, vitals, stamp) reveal from `20%` to `85%` of the move.
+  - The live navbar brand shows and the overlay unmounts on the frame the flight lands.
 - Skipped at once under `prefers-reduced-motion: reduce`, on a `#hash` landing, or when the visitor clicks, presses `Escape` / `Tab`, or scrolls. Without JavaScript a CSS failsafe lifts the overlay after `4s`.
 
 ### Exact 6-Section Landing Flow (`src/app/(marketing)/page.tsx`)
@@ -245,7 +250,7 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
 ### Module Structure for Landing (`src/lib/landing/` & `src/components/landing/`)
 - `src/lib/landing/scroll.ts` (+ unit tests): pure scroll math (`clamp01`, `sceneProgress`, `stepIndex`, `lerp`, `stationProgress`, `folioPoseForProgress`).
 - `src/components/landing/smooth-scroll.tsx`: `Lenis` smooth scroll (disabled on reduced motion).
-- `src/components/landing/landing-splash.tsx`: `1500ms` splash hold plus `700ms` FLIP morph into the navbar brand and hero folio slot (FLIP math in `src/lib/landing/flip.ts` + unit tests).
+- `src/components/landing/landing-splash.tsx`: `1500ms` splash hold plus `700ms` flight of the bare mark, dual-layer wordmark and live folio into the navbar brand and hero folio slot (FLIP math in `src/lib/landing/flip.ts` + unit tests).
 - `src/components/landing/living-claim-folio.tsx`: the persistent, scroll-choreographed paper healthcare insurance dossier + ClaimSmart seal that travels from splash to footer.
 - `src/components/landing/landing-header.tsx`: flush top navbar morphing into a centered floating capsule navbar on scroll.
 - `src/components/landing/landing-overview.tsx`: Hero + scroll-scrubbed Pre-Payment Gap manifesto.

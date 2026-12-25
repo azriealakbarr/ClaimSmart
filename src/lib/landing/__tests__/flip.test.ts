@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flipDelta, flipTransform } from "@/lib/landing/flip";
+import { flipDelta, flipTransform, prefixOffset } from "@/lib/landing/flip";
 
 describe("flipDelta", () => {
   it("moves the center of the source onto the center of the target at the width ratio", () => {
@@ -32,5 +32,42 @@ describe("flipDelta", () => {
 describe("flipTransform", () => {
   it("writes translate3d then scale", () => {
     expect(flipTransform({ dx: -586, dy: 12.345, scale: 0.35 })).toBe("translate3d(-586.00px, 12.35px, 0) scale(0.3500)");
+  });
+});
+
+describe("prefixOffset", () => {
+  /** Applies `translate(d) scale(k) rotate(r)` about `origin` to a point, as CSS does for a prefix. */
+  const applyPrefix = (
+    origin: { x: number; y: number },
+    d: { x: number; y: number },
+    k: number,
+    deg: number,
+    p: { x: number; y: number }
+  ) => {
+    const a = (deg * Math.PI) / 180;
+    const vx = p.x - origin.x;
+    const vy = p.y - origin.y;
+    return {
+      x: origin.x + d.x + k * (vx * Math.cos(a) - vy * Math.sin(a)),
+      y: origin.y + d.y + k * (vx * Math.sin(a) + vy * Math.cos(a)),
+    };
+  };
+
+  it("is a plain center-to-center shift when the origin is the visual center", () => {
+    expect(prefixOffset({ x: 100, y: 100 }, { x: 100, y: 100 }, { x: 40, y: 260 }, 0.4, 0)).toEqual({ x: -60, y: 160 });
+  });
+
+  it("lands the visual center on the target for an off-center origin, scale and tilt", () => {
+    const origin = { x: 220, y: 293.33 };
+    const from = { x: 1110, y: 450 };
+    const to = { x: 720, y: 610 };
+    const d = prefixOffset(origin, from, to, 0.4, -3);
+    const landed = applyPrefix(origin, d, 0.4, -3, from);
+    expect(landed.x).toBeCloseTo(to.x, 6);
+    expect(landed.y).toBeCloseTo(to.y, 6);
+  });
+
+  it("returns 0 offsets on non-finite input", () => {
+    expect(prefixOffset({ x: Number.NaN, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, 1, 0)).toEqual({ x: 0, y: 0 });
   });
 });
