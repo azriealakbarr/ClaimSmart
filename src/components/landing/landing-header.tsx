@@ -18,7 +18,8 @@ type SectionId = (typeof SECTION_LINKS)[number]["id"];
 
 export function LandingHeader() {
   const headerRef = useRef<HTMLElement | null>(null);
-  const [current, setCurrent] = useState<SectionId | null>(null);
+  const [current, setCurrent] = useState<SectionId | null>("overview");
+  const [overHero, setOverHero] = useState<boolean>(true);
 
   useEffect(() => {
     const header = headerRef.current;
@@ -29,6 +30,13 @@ export function LandingHeader() {
       const scrollable = document.documentElement.scrollHeight - window.innerHeight;
       const progress = scrollable > 0 ? clamp01(window.scrollY / scrollable) : 0;
       header.style.setProperty("--scroll-progress", progress.toFixed(4));
+      const hero = document.getElementById("overview");
+      if (hero) {
+        const rect = hero.getBoundingClientRect();
+        setOverHero(rect.bottom > 84);
+      } else {
+        setOverHero(false);
+      }
     };
     const schedule = () => {
       if (frame === 0) frame = window.requestAnimationFrame(update);
@@ -60,16 +68,13 @@ export function LandingHeader() {
   }, []);
 
   return (
-    <header ref={headerRef} className="landing-header">
+    <header ref={headerRef} className="landing-header" data-tone={overHero ? "chamber" : "surface"}>
       <div className="landing-header-row mx-auto max-w-7xl px-4 sm:px-6">
         <Link href="/" className="flex min-h-[44px] items-center gap-2.5" style={{ borderRadius: "var(--radius-sm)" }}>
           <BrandMark />
           <span className="flex flex-col">
             <span className="text-base font-bold leading-none tracking-tight">ClaimSmart</span>
-            <span
-              className="font-mono-code mt-1 hidden text-[11px] leading-none sm:block"
-              style={{ color: "var(--text-muted)" }}
-            >
+            <span className="landing-brand-sub font-mono-code mt-1 hidden text-[11px] leading-none sm:block">
               HL7 FHIR R4 · DUR
             </span>
           </span>
@@ -92,12 +97,7 @@ export function LandingHeader() {
           <ThemeToggle className="shell-icon-button landing-icon-button" />
           <Link
             href="/coder"
-            className="tactile inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap px-3 text-[13px] font-semibold sm:px-4 sm:text-sm lg:min-h-[40px]"
-            style={{
-              backgroundColor: "var(--accent-primary)",
-              color: "var(--accent-on-primary)",
-              borderRadius: "var(--radius-sm)",
-            }}
+            className="landing-cta tactile inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap px-3 text-[13px] font-semibold sm:px-4 sm:text-sm lg:min-h-[40px]"
           >
             <span>Launch Sandbox</span>
             <ArrowRight className="hidden h-4 w-4 sm:block" aria-hidden="true" />

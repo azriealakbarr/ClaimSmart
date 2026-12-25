@@ -1,46 +1,84 @@
 import Link from "next/link";
 import React from "react";
-import { WORKSPACE_NAV } from "@/lib/nav";
+import { ArrowUpRight } from "lucide-react";
 
+const WORKSPACE_LINKS = [
+  { href: "/coder", label: "Hospital Coder Pre-Audit" },
+  { href: "/auditor", label: "Payer Auditor Queue" },
+  { href: "/fhir-inspector", label: "FHIR R4 & Privacy Inspector" },
+] as const;
+
+const SECTION_LINKS = [
+  { href: "/#overview", label: "Overview" },
+  { href: "/#manifesto", label: "Pre-Payment Gap" },
+  { href: "/#walkthrough", label: "4-Stage Walkthrough" },
+  { href: "/#comparison", label: "Audit Comparison" },
+  { href: "/#references", label: "References" },
+] as const;
+
+/**
+ * Full-bleed Deep Clinical Teal architectural closing band for the landing route.
+ */
 export function SiteFooter() {
   return (
-    <footer
-      className="border-t"
-      style={{
-        backgroundColor: "var(--bg-surface)",
-        borderColor: "var(--border-subtle)",
-      }}
-    >
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:flex-row lg:items-start lg:justify-between">
-        <div className="max-w-2xl space-y-2">
-          <p className="text-sm font-semibold">
-            ClaimSmart · HL7 FHIR R4 pre-payment claim audit and real-time DUR
-          </p>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
-            GenHacks 2026, Healthcare &amp; Environmental track. Every patient, encounter,
-            facility, and DRG tariff shown is synthetic. No patient health information is
-            stored or processed.
-          </p>
-          <p className="font-mono-code text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-            References: HL7 FHIR Release 4 (v4.0.1) · HIRA DUR, South Korea (Kim, Je, Park &amp; Lee,
-            2021, Int. J. Qual. Health Care 33(3):mzab118) · WHO (2010), World Health Report ·
-            OECD (2017), Tackling Wasteful Spending on Health · Stack: Next.js, React,
-            TypeScript, Tailwind CSS, Zod, Vitest, Lucide.
-          </p>
+    <footer className="cs-closing" aria-labelledby="closing-heading">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="cs-closing-top">
+          <div className="cs-closing-cta">
+            <p className="font-mono-code text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75">
+              Simulated FHIR R4 Sandbox
+            </p>
+            <h2 id="closing-heading" className="cs-closing-title mt-3">
+              Verify clinical evidence before adjudication, not after denial.
+            </h2>
+            <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-white/80">
+              Inspect a live upcoding flag on CLM-2026-0104, test real-time HIRA-style DUR alerts,
+              or trace cross-facility overlaps in the shared sandbox.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-4">
+              <Link href="/coder?claim=CLM-2026-0104" className="cs-closing-btn tactile">
+                <span>Launch Coder Pre-Audit</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link href="/auditor" className="cs-closing-link">
+                Open Payer Auditor Queue
+              </Link>
+            </div>
+          </div>
+
+          <nav className="cs-closing-nav" aria-label="Workspaces">
+            <p className="cs-closing-nav-title">Workspaces</p>
+            {WORKSPACE_LINKS.map((item) => (
+              <Link key={item.href} href={item.href} className="cs-closing-nav-link">
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <nav className="cs-closing-nav" aria-label="Page sections">
+            <p className="cs-closing-nav-title">Sections</p>
+            {SECTION_LINKS.map((item) => (
+              <Link key={item.href} href={item.href} className="cs-closing-nav-link">
+                {item.label}
+              </Link>
+            ))}
+          </nav>
         </div>
 
-        <nav aria-label="Workspaces" className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold">
-          {WORKSPACE_NAV.map((route) => (
-            <Link
-              key={route.href}
-              href={route.href}
-              className="dossier-transition inline-flex min-h-[44px] items-center underline-offset-4 hover:underline lg:min-h-0"
-              style={{ color: "var(--accent-primary)" }}
-            >
-              {route.title}
-            </Link>
-          ))}
-        </nav>
+        <div className="cs-giant-mark" aria-hidden="true">
+          <svg className="cs-giant-symbol" viewBox="0 0 256 256">
+            <path
+              fill="currentColor"
+              d="M82 58A46 46 0 0 1 174 58V82H198A46 46 0 0 1 198 174H174V198A46 46 0 0 1 82 198V174H58A46 46 0 0 1 58 82H82ZM53.19 135.79L101.19 179.79A16 16 0 0 0 121.71 180.72L197.71 122.72A16 16 0 0 0 178.29 97.28L112.94 147.16L74.81 112.21A16 16 0 0 0 53.19 135.79Z"
+            />
+          </svg>
+          <span className="cs-giant-word">CLAIMSMART</span>
+        </div>
+
+        <div className="cs-closing-bottom">
+          <span>ClaimSmart · Deterministic HL7 FHIR R4 Pre-Payment Audit &amp; Real-Time DUR</span>
+          <span>Simulated FHIR Sandbox · Zero Real PHI · GenHacks 2026</span>
+        </div>
       </div>
     </footer>
   );
