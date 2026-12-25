@@ -36,11 +36,11 @@ Read AGENTS.md, docs/O2G-REFERENCES.md (§1-2), docs/08-DESIGN.md, and docs/04-T
 Reference the brand kit and landing craft of https://github.com/O2G-Main/kapandok (`docs/brand/PANDUAN-LOGO.md`), https://github.com/O2G-Main/Milkgraph (`docs/brand/final/`), and https://github.com/O2G-Main/PANTARA-v1 (`docs/DESIGN-RESOURCES.md`).
 
 Execute Task T14 end-to-end:
-1. Author a complete SVG brand & icon kit in `docs/brand/` and `public/` (`claimsmart-symbol.svg`, `claimsmart-horizontal.svg`, `favicon.svg`, `docs/brand/GUIDELINES.md`) using our geometric FHIR cross-check emblem in Clinical Deep Teal (`#0B5D5B`) — never red cross (Geneva/Red Cross legal protection). Wire `src/app/icon.svg` / metadata icons cleanly.
+1. Author a complete SVG brand & icon kit in `docs/brand/` and `public/` (`claimsmart-symbol.svg`, `claimsmart-horizontal.svg`, `favicon.svg`, `docs/brand/GUIDELINES.md`) using our geometric FHIR cross-check emblem in Clinical Deep Teal (`#0B5D5B`), never a red cross (Geneva/Red Cross legal protection). Wire `src/app/icon.svg` / metadata icons cleanly.
 2. Elevate `/` (Area Landing, dial ENERGY 2 / RHYTHM 3 / MOTION 2) so it feels authored by a human design studio, not an AI template:
    - Refine typography hierarchy (Newsreader editorial display + Plus Jakarta Sans tabular figures + IBM Plex Mono FHIR tags), structural whitespace, and tactile interactive transitions on the Live Pre-Audit Dossier and 5-Resource FHIR R4 Pipeline strip.
    - Ensure `prefers-reduced-motion: reduce` disables non-essential motion cleanly and both Light and Dark modes pass WCAG AA contrast.
-   - Keep only cited real-world benchmarks (HL7 FHIR R4, Lee et al. 2021 South Korea HIRA DUR, WHO/OECD health-financing reports).
+   - Keep only cited real-world benchmarks (HL7 FHIR R4, Kim, Je, Park & Lee 2021 South Korea HIRA DUR (Int J Qual Health Care 33(3):mzab118), WHO/OECD health-financing reports).
 3. Run `npm test`, `npm run typecheck`, `npm run lint`, `npx knip`, and `npm run build`, then mark T14 ✅ Done in `docs/04-TODO.md`.
 ```
 
@@ -71,7 +71,7 @@ Execute Task T15 end-to-end:
 Read AGENTS.md, docs/09-API-CONTRACT.md, docs/03-ARCHITECTURE.md, and docs/04-TODO.md (Task T16).
 Reference the backend contract & SSE architecture in https://github.com/O2G-Main/Milkgraph (`docs/04-API-CONTRACT.md`, `docs/05-INTEGRASI-FE-BE.md`), https://github.com/O2G-Main/kapandok (`api/app/`), and https://github.com/O2G-Main/AquaSeq-back.
 
-Execute Task T16 end-to-end (using built-in Node.js modules — note Node v22+/v26 includes built-in `node:sqlite` or deterministic atomic JSON/file-backed repository with in-memory test isolation, requiring zero native C++ build friction):
+Execute Task T16 end-to-end (using built-in Node.js modules; note Node v22+/v26 includes built-in `node:sqlite` or deterministic atomic JSON/file-backed repository with in-memory test isolation, requiring zero native C++ build friction):
 1. Implement a clean server persistence & repository layer (`src/lib/server/db.ts` + deterministic seed from `GOLDEN_CLAIM_BUNDLES` and `HISTORICAL_CLAIM_LEDGER`) with append-only audit logging.
 2. Implement all `/api/v1/*` Route Handlers specified in `docs/09-API-CONTRACT.md` with strict Zod request/response validation and standard `{ success, data, error }` envelopes:
    - `GET /api/v1/meta`
