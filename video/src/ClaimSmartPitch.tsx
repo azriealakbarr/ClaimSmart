@@ -13,12 +13,12 @@ import { TealGridWipe, WIPE_FRAMES, WIPE_HALF } from "./components/TealGridWipe"
 import { ACTS, GLOBAL_CUES, actStart, type ActId } from "./script";
 import { COLOR } from "./theme";
 
-export const VOICEOVER_FILE = "voiceover.mp3";
-
-export type PitchProps = {
-  /** Set by calculateMetadata when video/public/voiceover.mp3 exists. */
-  hasVoiceover: boolean;
-};
+/** Committed studio stems in video/public/audio/, each 3:09 long and cut to cue-timings.json. */
+const STEMS = [
+  { file: "audio/voiceover.mp3", volume: 0.95 },
+  { file: "audio/bgm.mp3", volume: 0.68 },
+  { file: "audio/sfx.mp3", volume: 1.0 },
+] as const;
 
 const SCENES: Record<ActId, React.FC> = {
   hook: Act1Hook,
@@ -30,8 +30,8 @@ const SCENES: Record<ActId, React.FC> = {
   closing: Act7Closing,
 };
 
-/** ClaimSmart GenHacks 2026 pitch: 7 acts, tile wipes on every cut, act badges and burned-in subtitles. */
-export const ClaimSmartPitch: React.FC<PitchProps> = ({ hasVoiceover }) => (
+/** ClaimSmart GenHacks 2026 pitch: 7 acts, tile wipes on every cut, act badges, burned-in subtitles and 3 audio stems. */
+export const ClaimSmartPitch: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: COLOR.alabaster }}>
     {ACTS.map((act) => {
       const Scene = SCENES[act.id];
@@ -48,6 +48,8 @@ export const ClaimSmartPitch: React.FC<PitchProps> = ({ hasVoiceover }) => (
       </Sequence>
     ))}
     <SubtitleBar cues={GLOBAL_CUES} />
-    {hasVoiceover ? <Html5Audio src={staticFile(VOICEOVER_FILE)} /> : null}
+    {STEMS.map((stem) => (
+      <Html5Audio key={stem.file} name={stem.file} src={staticFile(stem.file)} volume={stem.volume} />
+    ))}
   </AbsoluteFill>
 );

@@ -4,6 +4,7 @@ import { AnimatedCursor } from "../components/AnimatedCursor";
 import { CameraStage, type CameraKey } from "../components/CameraStage";
 import { SpotlightMask } from "../components/SpotlightMask";
 import { AppShell, CONTENT_X } from "../screens/AppShell";
+import { cueFrame } from "../script";
 import { Box, Button, Mono, Sheet, Tag, TierPill, fade } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
@@ -65,29 +66,36 @@ const MALFORMED_JSON = [
   "}",
 ];
 
+const VALIDATE_CLICK = cueFrame("fhir", 0, 1.0);
+const MALFORMED_CLICK = cueFrame("fhir", 1, 0.4);
+const TYPE_START = cueFrame("fhir", 2);
+const TOKEN_IN = cueFrame("fhir", 3);
+
+/** Validation on cues 1 and 2, typing and hashing on cue 3, token and "never indexed" on cue 4. */
 const T = {
-  validateClick: 84,
-  zoomResult: 104,
-  back: 200,
-  malformedClick: 236,
-  zoomIssues: 256,
-  privacy: 372,
-  typeStart: 404,
-  typeEnd: 440,
-  hashStart: 456,
-  hashEnd: 546,
-  token: 552,
-  neverIndexed: 584,
+  validateClick: VALIDATE_CLICK,
+  zoomResult: VALIDATE_CLICK + 20,
+  back: MALFORMED_CLICK - 36,
+  malformedClick: MALFORMED_CLICK,
+  zoomIssues: MALFORMED_CLICK + 20,
+  privacy: TYPE_START - 30,
+  typeStart: TYPE_START,
+  typeEnd: TYPE_START + 36,
+  hashStart: TYPE_START + 52,
+  hashEnd: TOKEN_IN - 12,
+  token: TOKEN_IN,
+  neverIndexed: cueFrame("fhir", 3, 1.0),
+  settle: cueFrame("fhir", 3, 4.5),
 } as const;
 
 const CAMERA: readonly CameraKey[] = [
   { at: 0, x: 960, y: 540, scale: 1 },
-  { at: 30, x: 880, y: 620, scale: 1.06 },
+  { at: T.validateClick - 14, x: 880, y: 620, scale: 1.06 },
   { at: T.zoomResult, x: 806, y: LEFT.y + RESULT_TOP + 260, scale: 1.34 },
   { at: T.back, x: 806, y: 520, scale: 1.12 },
   { at: T.zoomIssues, x: 806, y: LEFT.y + RESULT_TOP + 260, scale: 1.3 },
   { at: T.privacy, x: 1580, y: 560, scale: 1.3 },
-  { at: 690, x: 1240, y: 600, scale: 1.02, duration: 50 },
+  { at: T.settle, x: 1240, y: 600, scale: 1.02, duration: 50 },
 ];
 
 const TABS = ["0104", "0109", "0115", "Malformed sample"] as const;
@@ -289,11 +297,11 @@ export const Act5Fhir: React.FC = () => {
         </AppShell>
         <SpotlightMask target={{ x: LEFT.x + 32, y: LEFT.y + RESULT_TOP, w: LEFT.w - 64, h: 300, r: 14 }} from={T.zoomIssues + 10} to={T.privacy} stageWidth={1920} stageHeight={STAGE_H} dim={0.4} />
         <AnimatedCursor
-          appearAt={36}
+          appearAt={T.validateClick - 30}
           hideAt={T.privacy}
           travel={30}
           waypoints={[
-            { at: 36, x: 900, y: 900 },
+            { at: T.validateClick - 30, x: 900, y: 900 },
             { at: T.validateClick, x: VALIDATE_BTN.x, y: VALIDATE_BTN.y, click: true },
             { at: T.malformedClick, x: MALFORMED_TAB.x, y: MALFORMED_TAB.y, click: true },
           ]}

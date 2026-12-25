@@ -1,11 +1,22 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { cueFrame } from "../script";
 import { fade, toneColors } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
 const COL_W = 330;
 const COL_X = [165, 585, 1005, 1425] as const;
 const MID_Y = 560;
+
+/** Pipeline builds over cue 1, the Gemini card enters on cue 2, the scope line on cue 3. */
+const T = {
+  input: 30,
+  privacy: 86,
+  engines: 142,
+  gemini: cueFrame("architecture", 1),
+  output: cueFrame("architecture", 1, 1.6),
+  scope: cueFrame("architecture", 2),
+} as const;
 
 const Card: React.FC<{
   x: number;
@@ -92,21 +103,21 @@ export const Act6Architecture: React.FC = () => {
         </div>
       </div>
 
-      <Card x={COL_X[0]} y={MID_Y - 110} h={220} at={30} kicker="INPUT" title="HL7 FHIR R4 Bundle" body="Patient, Encounter, Condition, Observation, Procedure, MedicationRequest, Composition" />
-      <Connector from={COL_X[0]} at={66} />
-      <Card x={COL_X[1]} y={MID_Y - 110} h={220} at={86} kicker="PRIVACY GATE" title="Salted SHA-256 pseudonym" body="Zod schema check first. Only the token crosses facilities." />
-      <Connector from={COL_X[1]} at={122} />
-      <Card x={COL_X[2]} y={engineY} h={100} at={142} kicker="ENGINE 1 · CLINICAL" title="Code evidence matcher" />
-      <Card x={COL_X[2]} y={engineY + 116} h={100} at={160} kicker="ENGINE 2 · TEMPORAL" title="Cross-claim overlap" />
-      <Card x={COL_X[2]} y={engineY + 232} h={100} at={178} kicker="ENGINE 3 · HIRA-STYLE DUR" title="Prescription screen" />
-      <Card x={COL_X[2]} y={engineY + 356} h={106} at={214} dashed kicker="OPTIONAL · OFF BY DEFAULT" title="Gemini Flash assist" body="Extracts narrative facts only" />
-      <Connector from={COL_X[2]} at={240} />
-      <div style={{ position: "absolute", left: COL_X[3], top: MID_Y - 150, width: COL_W, opacity: fade(frame, 256, 272) }}>
+      <Card x={COL_X[0]} y={MID_Y - 110} h={220} at={T.input} kicker="INPUT" title="HL7 FHIR R4 Bundle" body="Patient, Encounter, Condition, Observation, Procedure, MedicationRequest, Composition" />
+      <Connector from={COL_X[0]} at={T.input + 36} />
+      <Card x={COL_X[1]} y={MID_Y - 110} h={220} at={T.privacy} kicker="PRIVACY GATE" title="Salted SHA-256 pseudonym" body="Zod schema check first. Only the token crosses facilities." />
+      <Connector from={COL_X[1]} at={T.privacy + 36} />
+      <Card x={COL_X[2]} y={engineY} h={100} at={T.engines} kicker="ENGINE 1 · CLINICAL" title="Code evidence matcher" />
+      <Card x={COL_X[2]} y={engineY + 116} h={100} at={T.engines + 18} kicker="ENGINE 2 · TEMPORAL" title="Cross-claim overlap" />
+      <Card x={COL_X[2]} y={engineY + 232} h={100} at={T.engines + 36} kicker="ENGINE 3 · HIRA-STYLE DUR" title="Prescription screen" />
+      <Card x={COL_X[2]} y={engineY + 356} h={106} at={T.gemini} dashed kicker="OPTIONAL · OFF BY DEFAULT" title="Gemini Flash assist" body="Extracts narrative facts only" />
+      <Connector from={COL_X[2]} at={T.output - 16} />
+      <div style={{ position: "absolute", left: COL_X[3], top: MID_Y - 150, width: COL_W, opacity: fade(frame, T.output, T.output + 16) }}>
         <div style={{ fontFamily: FONT.mono, fontSize: 15, letterSpacing: "0.12em", color: COLOR.teal }}>OUTPUT</div>
         <div style={{ marginTop: 6, fontFamily: FONT.sans, fontWeight: 700, fontSize: 23, color: COLOR.ink }}>Explainable risk tier</div>
         {TIERS.map((tier, i) => {
           const colors = toneColors(tier.tone);
-          const t = fade(frame, 270 + i * 10, 284 + i * 10);
+          const t = fade(frame, T.output + 14 + i * 10, T.output + 28 + i * 10);
           return (
             <div
               key={tier.label}
@@ -132,11 +143,11 @@ export const Act6Architecture: React.FC = () => {
             </div>
           );
         })}
-        <div style={{ marginTop: 14, fontFamily: FONT.sans, fontSize: 17, lineHeight: 1.4, color: COLOR.inkMuted, opacity: fade(frame, 300, 316) }}>
+        <div style={{ marginTop: 14, fontFamily: FONT.sans, fontSize: 17, lineHeight: 1.4, color: COLOR.inkMuted, opacity: fade(frame, T.output + 44, T.output + 60) }}>
           Every point traces back to the FHIR resource that set it.
         </div>
       </div>
-      <Packet start={300} />
+      <Packet start={T.output + 44} />
 
       <div
         style={{
@@ -150,7 +161,7 @@ export const Act6Architecture: React.FC = () => {
           fontSize: 21,
           letterSpacing: "0.04em",
           color: COLOR.inkMuted,
-          opacity: fade(frame, 372, 392),
+          opacity: fade(frame, T.scope, T.scope + 20),
         }}
       >
         Simulated FHIR Sandbox · Zero real PHI · Next.js 15 · Strict TypeScript · Zod · SQLite
