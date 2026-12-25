@@ -233,6 +233,16 @@ export const VerdictRequestSchema = z
   })
   .strict();
 
+const ClarificationAudienceSchema = z.enum(["physician_query", "payer_determination"]);
+
+export const ClarificationRequestSchema = z
+  .object({
+    bundle: ClaimBundleSchema,
+    audience: ClarificationAudienceSchema,
+    useGemini: z.boolean().optional().default(false),
+  })
+  .strict();
+
 export const AuditLogQuerySchema = z.object({
   claimId: z.string().trim().min(1).optional(),
   actorRole: LogActorRoleSchema.optional(),
@@ -268,6 +278,17 @@ export const ClaimDetailDataSchema = z.object({
 });
 
 export const PreviewDataSchema = z.object({ report: ExplainableAuditReportSchema });
+
+export const ClarificationDataSchema = z.object({
+  draft: z.object({
+    audience: ClarificationAudienceSchema,
+    subject: z.string().min(1).max(160),
+    memo: z.string().min(1).max(500),
+    citedFhirRefs: z.array(z.string()),
+    generationMode: z.enum(["gemini-2.5-flash", "deterministic-template"]),
+  }),
+  geminiConfigured: z.boolean(),
+});
 
 export const SubmitClaimDataSchema = z.object({
   bundle: ClaimBundleSchema,

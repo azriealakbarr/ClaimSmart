@@ -1065,6 +1065,11 @@
   color: var(--tier-crit-fg);
 }
 
+.ws-chip[data-tone="accent"] {
+  background-color: var(--accent-soft);
+  color: var(--accent-on-soft);
+}
+
 .ws-list > li + li {
   border-top: 1px solid var(--border-subtle);
 }
