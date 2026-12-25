@@ -1,44 +1,115 @@
 "use client";
 
 import Link from "next/link";
-import React from "react";
+import React, { useEffect } from "react";
 import { ArrowUpRight, ChevronDown, FileCheck2, Stethoscope } from "lucide-react";
+import { auditedGolden } from "@/components/landing/golden-audits";
 import { PreAuditDossier } from "@/components/landing/pre-audit-dossier";
+import { usePointerDrift } from "@/components/landing/use-pointer-drift";
 import { useScrollScene } from "@/components/landing/use-scroll-scene";
 
-const MANIFESTO_LINES = [
-  "Every day, hospitals submit thousands of inpatient claims",
-  "whose billed DRG severity depends on a single secondary diagnosis.",
-  "Vitals, laboratory values, procedures, and discharge notes",
-  "already live inside the EHR, yet payers only audit after payout.",
-  "ClaimSmart verifies the HL7 FHIR R4 bundle before submission,",
-  "returning the exact missing resource to the hospital coder.",
-] as const;
+const DAY_MS = 86_400_000;
+
+interface EvidenceChip {
+  resource: string;
+  value: string;
+  tone?: "crit" | "accent";
+  side: "left" | "right";
+  /** Vertical slot inside the specimen column, in percent. */
+  top: number;
+  /** Scattered offset and tilt at the top of the scene; chips settle to 0 as it advances. */
+  x: number;
+  y: number;
+  r: number;
+  depth: number;
+}
+
+function overlapDays(startA: string, endA: string, startB: string, endB: string): number {
+  const start = Math.max(Date.parse(startA), Date.parse(startB));
+  const end = Math.min(Date.parse(endA), Date.parse(endB));
+  return end < start ? 0 : Math.round((end - start) / DAY_MS) + 1;
+}
+
+/** Every chip value is read from the golden fixtures and their engine reports. */
+function buildChips(): EvidenceChip[] {
+  const upcoded = auditedGolden("CLM-2026-0104");
+  const interaction = auditedGolden("CLM-2026-0115");
+  if (!upcoded) return [];
+  const { bundle, report } = upcoded;
+  const obs = (code: string) => bundle.observations.find((o) => o.code === code);
+  const systolic = obs("systolic_bp");
+  const diastolic = obs("diastolic_bp");
+  const lactate = obs("lactate");
+  const flagged = report.findings.find((f) => f.module === "CLINICAL_CODE_MATCHER");
+  const flaggedCode = bundle.conditions.find((c) => flagged?.id.endsWith(c.icd10Code))?.icd10Code;
+  const ketorolac = interaction?.bundle.medicationRequests.find((m) => m.genericIngredient === "ketorolac");
+  const current = report.crossClaimTimeline.find((t) => t.isCurrentClaim);
+  const overlap = report.crossClaimTimeline
+    .filter((t) => !t.isCurrentClaim && current)
+    .reduce(
+      (days, t) => Math.max(days, current ? overlapDays(current.startDate, current.endDate, t.startDate, t.endDate) : 0),
+      0
+    );
+
+  const chips: (EvidenceChip | null)[] = [
+    systolic && diastolic
+      ? { resource: "Observation/bp", value: `${systolic.valueNumber}/${diastolic.valueNumber} ${systolic.unit}`, side: "left", top: 6, x: -72, y: 64, r: -7, depth: 1.4 }
+      : null,
+    lactate
+      ? { resource: "Observation/lactate", value: `${lactate.valueNumber} ${lactate.unit}`, side: "left", top: 38, x: -96, y: 20, r: 5, depth: 0.8 }
+      : null,
+    flagged && flaggedCode
+      ? { resource: `Condition/${flaggedCode}`, value: `+${flagged.scoreContribution} pts`, tone: "crit", side: "left", top: 70, x: -60, y: -36, r: -4, depth: 1.1 }
+      : null,
+    ketorolac
+      ? { resource: "MedicationRequest", value: `${ketorolac.genericIngredient[0]?.toUpperCase()}${ketorolac.genericIngredient.slice(1)} ${ketorolac.daysSupply}d`, side: "right", top: 10, x: 84, y: 56, r: 6, depth: 1.2 }
+      : null,
+    { resource: "Patient", value: report.patientPseudonymToken.split("...")[0] + "...", tone: "accent", side: "right", top: 42, x: 104, y: 12, r: -5, depth: 0.9 },
+    { resource: "Encounter", value: `${overlap}d overlap`, side: "right", top: 74, x: 64, y: -44, r: 4, depth: 1.3 },
+  ];
+  return chips.filter((chip): chip is EvidenceChip => chip !== null);
+}
+
+const CHIPS = buildChips();
 
 /**
- * Full-viewport obsidian clinical opening stage with live interactive PreAuditDossier,
- * followed by a scroll-choreographed manifesto band that transitions into the light ledger.
+ * Pinned obsidian opening stage. The frame sticks under the header, or by its bottom edge when it is
+ * taller than the viewport (`--pin-gap`),
+ * for an extra 55dvh while `--scene-p` settles the dossier, aligns the evidence chips and raises
+ * the canvas curtain. `--mx` / `--my` add pointer drift on desktop. Natural stack below 1024px.
  */
 export function LandingHero() {
-  const { ref, activeStep } = useScrollScene<HTMLElement>(MANIFESTO_LINES.length);
+  const { ref: sceneRef } = useScrollScene<HTMLElement>(1, "pinned");
+  const frameRef = usePointerDrift<HTMLDivElement>();
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const measure = () => {
+      frame.style.setProperty("--pin-gap", `${window.innerHeight - frame.offsetHeight}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [frameRef]);
 
   return (
-    <>
-      <section
-        id="overview"
-        aria-labelledby="hero-heading"
-        className="cs-chamber landing-anchor-target"
-      >
-        <div className="cs-chamber-light" aria-hidden="true" />
-        <div className="cs-chamber-grid" aria-hidden="true" />
+    <section ref={sceneRef} id="overview" aria-labelledby="hero-heading" className="hero-scene landing-anchor-target">
+      <div ref={frameRef} className="hero-frame">
+        <div className="hero-light" aria-hidden="true" />
 
-        <div className="cs-chamber-inner mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="hero-inner mx-auto max-w-7xl px-4 sm:px-6">
           <div className="cs-chamber-rails">
             <p className="cs-rail-label">Casemix Pre-Audit · HL7 FHIR R4</p>
             <p className="cs-rail-label">HIRA-Inspired Real-Time DUR</p>
           </div>
 
-          <div className="cs-chamber-headline">
+          <div className="hero-headline">
             <h1 id="hero-heading" className="cs-chamber-title ledger-rise">
               <span className="block">Clinical evidence, verified</span>
               <span className="block">
@@ -62,11 +133,31 @@ export function LandingHero() {
             </div>
           </div>
 
-          <div className="cs-specimen-stage ledger-rise" style={{ "--stagger": 3 }}>
+          <div className="hero-specimen ledger-rise" style={{ "--stagger": 3 }}>
+            <ul className="hero-chips" aria-label="FHIR evidence read from the golden fixtures, Simulated FHIR Sandbox">
+              {CHIPS.map((chip) => (
+                <li
+                  key={chip.resource}
+                  className="hero-chip"
+                  data-side={chip.side}
+                  data-tone={chip.tone}
+                  style={{
+                    top: `${chip.top}%`,
+                    "--chip-x": `${chip.x}px`,
+                    "--chip-y": `${chip.y}px`,
+                    "--chip-r": `${chip.r}deg`,
+                    "--chip-depth": chip.depth,
+                  }}
+                >
+                  <span className="hero-chip-resource">{chip.resource}</span>
+                  <span className="hero-chip-value">{chip.value}</span>
+                </li>
+              ))}
+            </ul>
             <span className="cs-bracket cs-bracket-left" aria-hidden="true">
               [
             </span>
-            <div className="cs-specimen-frame">
+            <div className="hero-dossier">
               <PreAuditDossier />
             </div>
             <span className="cs-bracket cs-bracket-right" aria-hidden="true">
@@ -75,77 +166,16 @@ export function LandingHero() {
           </div>
 
           <div className="cs-chamber-cue">
-            <a href="#manifesto" className="cs-scroll-cue" aria-label="Continue to clinical manifesto">
-              <span className="font-mono-code text-[11px] uppercase tracking-[0.14em]">
-                Scroll to trace the audit
-              </span>
+            <a href="#manifesto" className="cs-scroll-cue" aria-label="Continue to the pre-payment gap report">
+              <span className="font-mono-code text-[11px] uppercase tracking-[0.14em]">Scroll to trace the audit</span>
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </a>
           </div>
         </div>
-      </section>
 
-      <section
-        ref={ref}
-        id="manifesto"
-        aria-labelledby="manifesto-heading"
-        className="cs-manifesto landing-anchor-target"
-      >
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <div className="cs-manifesto-meta">
-            <span className="eyebrow" style={{ color: "var(--accent-primary)" }}>
-              01 · The Pre-Payment Gap
-            </span>
-            <span className="font-mono-code tabular-nums text-[12px]" style={{ color: "var(--text-muted)" }}>
-              {String(activeStep + 1).padStart(2, "0")} / {String(MANIFESTO_LINES.length).padStart(2, "0")}
-            </span>
-          </div>
-
-          <h2 id="manifesto-heading" className="sr-only">
-            Why clinical claims require pre-payment FHIR verification
-          </h2>
-
-          <p className="cs-manifesto-lines" aria-live="off">
-            {MANIFESTO_LINES.map((line, index) => (
-              <span
-                key={line}
-                className="cs-manifesto-line"
-                data-active={index <= activeStep}
-                data-current={index === activeStep}
-              >
-                {line}{" "}
-              </span>
-            ))}
-          </p>
-
-          <dl className="cs-manifesto-facts">
-            <div>
-              <dt className="font-mono-code text-[11px] uppercase tracking-[0.1em]" style={{ color: "var(--text-muted)" }}>
-                Scoring boundary
-              </dt>
-              <dd className="mt-1.5 text-sm font-semibold">
-                100% deterministic TypeScript rule engine (0 to 100 risk index)
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono-code text-[11px] uppercase tracking-[0.1em]" style={{ color: "var(--text-muted)" }}>
-                Privacy gate
-              </dt>
-              <dd className="mt-1.5 text-sm font-semibold">
-                Salted SHA-256 patient pseudonyms before cross-facility lookup
-              </dd>
-            </div>
-            <div>
-              <dt className="font-mono-code text-[11px] uppercase tracking-[0.1em]" style={{ color: "var(--text-muted)" }}>
-                Optional AI assist
-              </dt>
-              <dd className="mt-1.5 text-sm font-semibold">
-                De-identified narrative signal extraction and clinician query drafts
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-    </>
+        <div className="hero-curtain" aria-hidden="true" />
+      </div>
+      <div className="hero-spacer" aria-hidden="true" />
+    </section>
   );
 }

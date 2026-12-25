@@ -16,9 +16,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeminiStatus } from "@/components/ui/gemini-status";
 import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { errorMessage, isForbidden, type PreviewOutcome } from "@/lib/data/types";
 import { FORMULARY_CATALOG, ICD10_CATALOG } from "@/lib/demo/knowledge-base";
 import { OPERATORS } from "@/lib/demo/operators";
@@ -94,6 +96,58 @@ function outcomeNote(fastTrack: boolean, score: number): string {
   return fastTrack
     ? `Submitted at risk ${score}: fast-track.`
     : `Submitted as coded at risk ${score}: pended for payer review.`;
+}
+
+/** AI mode pill: a travelling sheen while a request streams, then the mode the response reports. */
+function ModePill({
+  label,
+  live,
+  pending,
+  pendingLabel,
+}: {
+  label: string;
+  live: boolean;
+  pending: boolean;
+  pendingLabel: string;
+}) {
+  return (
+    <span className="mode-pill" data-state={pending ? "pending" : live ? "live" : "idle"} aria-live="polite">
+      <span className="mode-pill-dot" aria-hidden="true" />
+      <span key={pending ? "pending" : label} className="mode-pill-label">
+        {pending ? pendingLabel : label}
+      </span>
+    </span>
+  );
+}
+
+/** Checklist header: satisfied criteria over total, with a bar that eases to the new share. */
+function SubstantiationProgress({ satisfied, total }: { satisfied: number; total: number }) {
+  const share = total > 0 ? satisfied / total : 0;
+  const tone = total > 0 && satisfied === total ? "fast" : satisfied === 0 ? "crit" : "warn";
+  return (
+    <div className="substantiation-head">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 id="substantiation-heading" className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+          Substantiation checklist
+        </h3>
+        <span className="font-mono-code tabular-nums text-[11px] font-semibold">
+          <AnimatedNumber value={satisfied} /> / {total} criteria met
+        </span>
+      </div>
+      <div
+        className="substantiation-bar"
+        data-tone={tone}
+        role="progressbar"
+        aria-labelledby="substantiation-heading"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={satisfied}
+        aria-valuetext={`${satisfied} of ${total} criteria met`}
+      >
+        <span className="substantiation-fill" style={{ transform: `scaleX(${share})` }} />
+      </div>
+    </div>
+  );
 }
 
 export function CoderWorkspace() {
@@ -862,7 +916,7 @@ export function CoderWorkspace() {
             </form>
           </section>
 
-          <section aria-labelledby="narrative-heading" className="ws-sheet">
+          <SpotlightCard as="section" aria-labelledby="narrative-heading" className="ws-sheet">
             <div className="ws-sheet-head">
               <div className="ws-sheet-title">
                 <h2 id="narrative-heading">Discharge summary</h2>
@@ -938,12 +992,12 @@ export function CoderWorkspace() {
                 <h3 id="signals-heading" className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
                   Extracted clinical signals
                 </h3>
-                <span
-                  className="ws-chip"
-                  data-tone={signals.extractionMode === "gemini-structured" ? "accent" : undefined}
-                >
-                  {signals.extractionMode}
-                </span>
+                <ModePill
+                  label={signals.extractionMode}
+                  live={signals.extractionMode === "gemini-structured"}
+                  pending={apiLoading}
+                  pendingLabel="Extracting signals"
+                />
               </div>
               <ul className="flex flex-wrap gap-1.5" aria-label="Narrative assertions">
                 {SIGNAL_LABELS.map(([key, label]) => (
@@ -974,13 +1028,13 @@ export function CoderWorkspace() {
                 <h3 className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
                   <label htmlFor="physician-query-textarea">Physician query &amp; coder submission note</label>
                 </h3>
-                {queryDraft ? (
-                  <span
-                    className="ws-chip"
-                    data-tone={queryDraft.generationMode === "deterministic-template" ? undefined : "accent"}
-                  >
-                    {queryDraft.generationMode}
-                  </span>
+                {queryDraft || queryPending ? (
+                  <ModePill
+                    label={queryDraft?.generationMode ?? ""}
+                    live={queryDraft !== null && queryDraft.generationMode !== "deterministic-template"}
+                    pending={queryPending}
+                    pendingLabel="Drafting query"
+                  />
                 ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1047,7 +1101,7 @@ export function CoderWorkspace() {
                 </div>
               ) : null}
             </div>
-          </section>
+          </SpotlightCard>
         </div>
 
         {/* Right 5 cols: pre-submission result */}
@@ -1074,13 +1128,12 @@ export function CoderWorkspace() {
                 </p>
               </div>
               <div className="text-right">
-                <span
+                <AnimatedNumber
+                  value={liveReport.totalScore}
                   className="focal-score block"
                   data-tone={liveReport.tier.tone}
                   style={{ opacity: draftReport.pending ? 0.6 : 1 }}
-                >
-                  {liveReport.totalScore}
-                </span>
+                />
                 <span className="focal-eyebrow">/ 100</span>
               </div>
             </div>
@@ -1090,7 +1143,9 @@ export function CoderWorkspace() {
             <dl className="focal-grid">
               <div>
                 <dt>Billed {draft.claim.drgCode}</dt>
-                <dd>${draft.claim.claimedTariffUsd.toLocaleString("en-US")}</dd>
+                <dd>
+                  <AnimatedNumber value={draft.claim.claimedTariffUsd} format="usd" />
+                </dd>
               </div>
               <div>
                 <dt>Base {draft.claim.baseDrgCode}</dt>
@@ -1099,22 +1154,28 @@ export function CoderWorkspace() {
               <div>
                 <dt>Variance</dt>
                 <dd data-tone={variance > 0 ? "crit" : "fast"}>
-                  {variance > 0 ? `+$${variance.toLocaleString("en-US")}` : "$0"}
+                  <AnimatedNumber value={Math.max(0, variance)} format="usd-delta" />
                 </dd>
               </div>
             </dl>
             <dl className="focal-grid">
               <div>
                 <dt>Clinical code</dt>
-                <dd>{liveReport.subScores.clinicalCode}</dd>
+                <dd>
+                  <AnimatedNumber value={liveReport.subScores.clinicalCode} />
+                </dd>
               </div>
               <div>
                 <dt>Cross-claim</dt>
-                <dd>{liveReport.subScores.crossClaim}</dd>
+                <dd>
+                  <AnimatedNumber value={liveReport.subScores.crossClaim} />
+                </dd>
               </div>
               <div>
                 <dt>DUR</dt>
-                <dd>{liveReport.subScores.dur}</dd>
+                <dd>
+                  <AnimatedNumber value={liveReport.subScores.dur} />
+                </dd>
               </div>
             </dl>
             <DossierStamp
@@ -1128,7 +1189,7 @@ export function CoderWorkspace() {
             </p>
           </section>
 
-          <div className="ws-sheet space-y-5">
+          <SpotlightCard className="ws-sheet space-y-5">
             {fix ? (
               <div
                 className="space-y-2.5 p-3.5"
@@ -1198,9 +1259,10 @@ export function CoderWorkspace() {
 
             {liveReport.evidenceChecklist.length > 0 ? (
               <div>
-                <h3 className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
-                  Substantiation checklist
-                </h3>
+                <SubstantiationProgress
+                  satisfied={liveReport.evidenceChecklist.filter((item) => item.satisfied).length}
+                  total={liveReport.evidenceChecklist.length}
+                />
                 <ul className="ws-list text-xs">
                   {liveReport.evidenceChecklist.map((item) => (
                     <li key={item.id} className="flex items-start justify-between gap-2 py-2.5">
@@ -1255,7 +1317,7 @@ export function CoderWorkspace() {
                     : "Submit as coded (pends for payer review)"}
               </span>
             </button>
-          </div>
+          </SpotlightCard>
         </aside>
       </div>
     </div>
