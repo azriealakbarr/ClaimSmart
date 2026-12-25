@@ -1,6 +1,7 @@
 import Link from "next/link";
 import React from "react";
 import { ArrowUpRight } from "lucide-react";
+import { ScrollScene } from "@/components/landing/scroll-scene";
 
 const WORKSPACE_LINKS = [
   { href: "/coder", label: "Hospital Coder Pre-Audit" },
@@ -17,12 +18,13 @@ const SECTION_LINKS = [
 ] as const;
 
 /**
- * Full-bleed Deep Clinical Teal architectural closing band for the landing route.
+ * Full-bleed Deep Clinical Teal architectural closing band for the landing route. The CLAIMSMART
+ * wordmark slides and the symbol turns with `--scene-p` as the band scrolls into view.
  */
 export function SiteFooter() {
   return (
     <footer className="cs-closing" aria-labelledby="closing-heading">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+      <ScrollScene className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="cs-closing-top">
           <div className="cs-closing-cta">
             <p className="font-mono-code text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75">
@@ -79,7 +81,7 @@ export function SiteFooter() {
           <span>ClaimSmart · Deterministic HL7 FHIR R4 Pre-Payment Audit &amp; Real-Time DUR</span>
           <span>Simulated FHIR Sandbox · Zero Real PHI · GenHacks 2026</span>
         </div>
-      </div>
+      </ScrollScene>
     </footer>
   );
 }

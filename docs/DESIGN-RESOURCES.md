@@ -33,6 +33,17 @@ Evaluate native Web, React 19, and CSS primitives before installing any package 
 | NumberFlow | Smooth tabular-num transitions for risk scores and DRG tariff deltas | https://number-flow.barvian.me/ |
 | Lenis | Optional smooth scroll smoothing on the marketing landing route (`/`) | https://lenis.darkroom.engineering/ |
 
+## Adopted in ClaimSmart (T22)
+
+The registries could not be reached from the build sandbox, so each primitive was rewritten from the documented public pattern with no runtime dependency, and every color maps to ClaimSmart tokens:
+
+- `src/components/ui/animated-number.tsx`: React Bits `CountUp` / NumberFlow pattern, rAF tween written into the text node.
+- `src/components/ui/sliding-tabs.tsx`: 21st.dev / shadcn sliding indicator, `ResizeObserver` + `translate3d`.
+- `src/components/ui/spotlight-card.tsx`: 21st.dev / Aceternity spotlight, teal `--spotlight-*` tokens only.
+- `src/components/ui/fhir-marquee.tsx`: Magic UI `Marquee`, CSS-only loop that pauses on hover.
+- `src/components/ui/signal-beam.tsx`: Magic UI `AnimatedBeam`, `pathLength={1}` dash pulse.
+- `lenis` (approved package) in `src/components/landing/smooth-scroll.tsx`.
+
 ## Feature-to-Resource Mapping
 
 | Surface / Phase | Clinical & Editorial Need | Recommended Pattern / Resource |

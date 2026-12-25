@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Network } from "lucide-react";
 import { FhirRefTag } from "@/components/ui/risk-badge";
+import { SignalBeam } from "@/components/ui/signal-beam";
 import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
 import {
   buildEvidenceGraph,
@@ -25,6 +26,9 @@ const STATUS_TAG: Record<EvidenceStatus, string | null> = {
   missing: "MISSING",
   conflict: "CONFLICT",
 };
+
+/** Contradicted or unsupported links carry a travelling pulse from claim to evidence. */
+const FLAGGED_EDGE = new Set<EvidenceStatus>(["unmet", "missing", "conflict"]);
 
 const MONO_KINDS = new Set<EvidenceGraphNode["kind"]>(["token", "claim", "condition"]);
 
@@ -296,14 +300,15 @@ export function EvidenceGraph({
                     const a = byId.get(edge.source);
                     const b = byId.get(edge.target);
                     if (!a || !b) return null;
+                    const d = edgePath(a, b, layout.orientation);
+                    const onPath = focused ? path.edgeIds.has(edge.id) : true;
                     return (
-                      <path
-                        key={edge.id}
-                        className="eg-edge"
-                        data-status={edge.status}
-                        data-on-path={focused ? path.edgeIds.has(edge.id) : true}
-                        d={edgePath(a, b, layout.orientation)}
-                      />
+                      <React.Fragment key={edge.id}>
+                        <path className="eg-edge" data-status={edge.status} data-on-path={onPath} d={d} />
+                        {FLAGGED_EDGE.has(edge.status) ? (
+                          <SignalBeam d={d} tone="crit" showTrack={false} active={onPath} durationMs={2200} />
+                        ) : null}
+                      </React.Fragment>
                     );
                   })}
                 </g>

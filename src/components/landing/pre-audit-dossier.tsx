@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { RotateCcw, Stethoscope } from "lucide-react";
 import { SimulatedSandboxBadge } from "@/components/shell/sandbox-badge";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { DossierStamp, RiskTierBadge } from "@/components/ui/risk-badge";
-import { clamp01 } from "@/components/landing/use-scroll-scene";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
 import { applySuggestedClinicalFix, auditClaimBundle } from "@/lib/engine/audit-claim";
 import { TIER_1_MIN_SCORE, TIER_2_MIN_SCORE } from "@/lib/engine/risk-tiers";
@@ -20,31 +20,6 @@ const TONE_FILL = {
 } as const;
 
 const usd = (value: number) => `$${value.toLocaleString("en-US")}`;
-
-/** Eases a displayed integer toward `target` (cubic out). Jumps under reduced motion. */
-function useTweenedNumber(target: number, durationMs = 560): number {
-  const [value, setValue] = useState(target);
-  const shown = useRef(target);
-
-  useEffect(() => {
-    const from = shown.current;
-    if (from === target) return;
-    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : durationMs;
-    const start = performance.now();
-    let frame = 0;
-    const tick = (now: number) => {
-      const t = duration === 0 ? 1 : clamp01((now - start) / duration);
-      const next = from + (target - from) * (1 - (1 - t) ** 3);
-      shown.current = next;
-      setValue(Math.round(next));
-      if (t < 1) frame = window.requestAnimationFrame(tick);
-    };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [target, durationMs]);
-
-  return value;
-}
 
 function observationValue(bundle: ClaimBundle, code: string) {
   return bundle.observations.find((o) => o.code === code);
@@ -75,9 +50,6 @@ export function PreAuditDossier() {
     auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER);
     setEvalMs(performance.now() - started);
   }, [bundle]);
-
-  const score = useTweenedNumber(report?.totalScore ?? 0);
-  const tariff = useTweenedNumber(bundle?.claim.claimedTariffUsd ?? 0);
 
   if (!SUBMITTED || !submittedReport || !bundle || !report) return null;
 
@@ -141,11 +113,13 @@ export function PreAuditDossier() {
 
         <div>
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <p className="flex items-baseline gap-1.5" aria-label={`Risk index ${report.totalScore} of 100`}>
-              <span aria-hidden="true" className="tabular-nums text-[3.25rem] font-bold leading-none tracking-tight">
-                {score}
-              </span>
-              <span aria-hidden="true" className="tabular-nums text-sm font-semibold" style={{ color: "var(--text-muted)" }}>
+            <p className="flex items-baseline gap-1.5">
+              <span className="sr-only">Risk index</span>
+              <AnimatedNumber
+                value={report.totalScore}
+                className="tabular-nums text-[3.25rem] font-bold leading-none tracking-tight"
+              />
+              <span className="tabular-nums text-sm font-semibold" style={{ color: "var(--text-muted)" }}>
                 /100
               </span>
             </p>
@@ -193,8 +167,8 @@ export function PreAuditDossier() {
             <dt className="text-[12px]" style={{ color: "var(--text-muted)" }}>
               Claimed tariff
             </dt>
-            <dd className="tabular-nums mt-0.5 text-xl font-bold" aria-label={usd(bundle.claim.claimedTariffUsd)}>
-              <span aria-hidden="true">{usd(tariff)}</span>
+            <dd className="tabular-nums mt-0.5 text-xl font-bold">
+              <AnimatedNumber value={bundle.claim.claimedTariffUsd} format="usd" />
             </dd>
           </div>
         </dl>

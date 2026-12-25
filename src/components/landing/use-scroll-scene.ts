@@ -2,6 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
+/**
+ * How a scene converts its position into `--scene-p`:
+ * - `midline`: share of the scene the viewport midline has passed (chapters, in-flow text).
+ * - `pinned`: share of the sticky run, 0 while the top sits at or below the viewport top and 1
+ *   once the bottom reaches the viewport bottom (tall stage with a `sticky top-0` frame).
+ * - `stage`: 0 when the top reaches the midline, 1 when the bottom reaches the viewport bottom,
+ *   so a sticky report finishes exactly as its pin releases and a short stack still completes.
+ * - `through`: 0 when the top enters at the viewport bottom, 1 when the bottom leaves at the top.
+ */
+export type SceneMode = "midline" | "pinned" | "stage" | "through";
+
 /** Clamps any number to 0..1. Non-finite input reads as 0. */
 export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -15,6 +26,25 @@ export function clamp01(value: number): number {
 export function sceneProgress(top: number, height: number, viewportHeight: number): number {
   if (!Number.isFinite(height) || height <= 0) return 0;
   return clamp01((viewportHeight / 2 - top) / height);
+}
+
+/** Progress (0..1) of a scene for any `SceneMode`. Degenerate travel distances read as 0 or 1. */
+export function scrollProgress(mode: SceneMode, top: number, height: number, viewportHeight: number): number {
+  if (!Number.isFinite(height) || height <= 0) return 0;
+  switch (mode) {
+    case "pinned": {
+      const travel = height - viewportHeight;
+      return travel > 0 ? clamp01(-top / travel) : top <= 0 ? 1 : 0;
+    }
+    case "stage": {
+      const travel = height - viewportHeight / 2;
+      return travel > 0 ? clamp01((viewportHeight / 2 - top) / travel) : top <= viewportHeight / 2 ? 1 : 0;
+    }
+    case "through":
+      return clamp01((viewportHeight - top) / (viewportHeight + height));
+    default:
+      return sceneProgress(top, height, viewportHeight);
+  }
 }
 
 /** Discrete step (0..stepCount-1) for a progress value; equal-height bands. */
@@ -41,7 +71,7 @@ export function stepTargetTop(
  * frame without React renders, and re-renders only when the step changes.
  * Under reduced motion `--scene-p` is pinned to 1 and step jumps are instant.
  */
-export function useScrollScene<T extends HTMLElement>(stepCount: number) {
+export function useScrollScene<T extends HTMLElement>(stepCount: number, mode: SceneMode = "midline") {
   const ref = useRef<T | null>(null);
   const lastStep = useRef(0);
   const [activeStep, setActiveStep] = useState(0);
@@ -55,8 +85,8 @@ export function useScrollScene<T extends HTMLElement>(stepCount: number) {
     const update = () => {
       frame = 0;
       const rect = element.getBoundingClientRect();
-      const progress = sceneProgress(rect.top, rect.height, window.innerHeight);
-      element.style.setProperty("--scene-p", motion.matches ? "1" : progress.toFixed(4));
+      const progress = motion.matches ? 1 : scrollProgress(mode, rect.top, rect.height, window.innerHeight);
+      element.style.setProperty("--scene-p", progress.toFixed(4));
       const next = stepIndex(progress, stepCount);
       if (next !== lastStep.current) {
         lastStep.current = next;
@@ -78,7 +108,7 @@ export function useScrollScene<T extends HTMLElement>(stepCount: number) {
       window.removeEventListener("resize", schedule);
       motion.removeEventListener("change", schedule);
     };
-  }, [stepCount]);
+  }, [stepCount, mode]);
 
   const scrollToStep = useCallback(
     (step: number) => {

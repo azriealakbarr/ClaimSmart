@@ -2,7 +2,10 @@
 
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCode2, ShieldCheck } from "lucide-react";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { RiskTierBadge } from "@/components/ui/risk-badge";
+import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
 import {
   auditFindingsBreakdown,
@@ -23,6 +26,17 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+const MALFORMED_PRESET = "malformed";
+
+const PRESET_OPTIONS: readonly SlidingTabOption<string>[] = [
+  ...GOLDEN_CLAIM_BUNDLES.slice(0, 3).map((b) => ({
+    id: b.claim.claimId,
+    label: <span className="font-mono-code">{b.claim.claimId.slice(-4)}</span>,
+    ariaLabel: `Load ${b.claim.claimId}`,
+  })),
+  { id: MALFORMED_PRESET, label: "Malformed sample", tone: "crit" },
+];
+
 export function FhirInspector() {
   const [rawJson, setRawJson] = useState<string>(() =>
     JSON.stringify(GOLDEN_CLAIM_BUNDLES[0], null, 2)
@@ -34,6 +48,9 @@ export function FhirInspector() {
     isDirty: false,
   });
 
+  const [activePreset, setActivePreset] = useState<string | null>(
+    () => GOLDEN_CLAIM_BUNDLES[0]?.claim.claimId ?? null
+  );
   const [sampleNationalId, setSampleNationalId] = useState<string>("SIM-ID-77201944");
   const [customSalt, setCustomSalt] = useState<string>(DEFAULT_SANDBOX_SALT);
 
@@ -70,6 +87,7 @@ export function FhirInspector() {
     const found = GOLDEN_CLAIM_BUNDLES.find((b) => b.claim.claimId === claimId);
     if (!found) return;
     const text = JSON.stringify(found, null, 2);
+    setActivePreset(claimId);
     setRawJson(text);
     runValidation(text);
   };
@@ -90,6 +108,7 @@ export function FhirInspector() {
       conditions: [],
     };
     const text = JSON.stringify(broken, null, 2);
+    setActivePreset(MALFORMED_PRESET);
     setRawJson(text);
     runValidation(text);
   };
@@ -98,7 +117,8 @@ export function FhirInspector() {
     <div className="space-y-6">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Left 7 cols: bundle JSON editor and schema validation */}
-        <section
+        <SpotlightCard
+          as="section"
           aria-labelledby="fhir-validator-heading"
           className="space-y-4 border p-5 lg:col-span-7"
           style={{
@@ -117,45 +137,23 @@ export function FhirInspector() {
                 HL7 FHIR R4 · Zod
               </span>
             </div>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Load bundle">
-              {GOLDEN_CLAIM_BUNDLES.slice(0, 3).map((b) => (
-                <button
-                  key={b.claim.claimId}
-                  type="button"
-                  onClick={() => handleLoadScenario(b.claim.claimId)}
-                  aria-label={`Load ${b.claim.claimId}`}
-                  className="dossier-transition font-mono-code min-h-[44px] border px-2.5 py-1 text-xs font-bold lg:min-h-[36px]"
-                  style={{
-                    borderRadius: "var(--radius-xs)",
-                    borderColor: "var(--border-strong)",
-                    backgroundColor: "var(--bg-subtle)",
-                  }}
-                >
-                  {b.claim.claimId.slice(-4)}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={handleLoadMalformed}
-                className="dossier-transition min-h-[44px] border px-2.5 py-1 text-xs font-bold lg:min-h-[36px]"
-                style={{
-                  borderRadius: "var(--radius-xs)",
-                  borderColor: "var(--tier-crit-fg)",
-                  backgroundColor: "var(--tier-crit-bg)",
-                  color: "var(--tier-crit-fg)",
-                }}
-              >
-                Malformed sample
-              </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <SlidingTabs
+                ariaLabel="Load bundle"
+                value={activePreset}
+                onChange={(id) => (id === MALFORMED_PRESET ? handleLoadMalformed() : handleLoadScenario(id))}
+                options={PRESET_OPTIONS}
+              />
               <button
                 type="button"
                 onClick={() => {
+                  setActivePreset(null);
                   setRawJson("");
                   runValidation("");
                 }}
                 className="dossier-transition min-h-[44px] border px-2.5 py-1 text-xs font-semibold lg:min-h-[36px]"
                 style={{
-                  borderRadius: "var(--radius-xs)",
+                  borderRadius: "var(--radius-sm)",
                   borderColor: "var(--border-strong)",
                   backgroundColor: "var(--bg-canvas)",
                 }}
@@ -178,6 +176,7 @@ export function FhirInspector() {
               value={rawJson}
               onChange={(e) => {
                 setRawJson(e.target.value);
+                setActivePreset(null);
                 setValidationMeta((meta) => ({ ...meta, isDirty: true }));
               }}
               spellCheck={false}
@@ -260,7 +259,8 @@ export function FhirInspector() {
                 <div className="flex items-center gap-2 font-bold" style={{ color: "var(--tier-fast-fg)" }}>
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
-                    Schema valid · {plural(validationState.report.rulesEvaluatedCount, "rule")} evaluated
+                    Schema valid · <AnimatedNumber value={validationState.report.rulesEvaluatedCount} />{" "}
+                    {validationState.report.rulesEvaluatedCount === 1 ? "rule" : "rules"} evaluated
                   </span>
                 </div>
                 <RiskTierBadge
@@ -325,10 +325,11 @@ export function FhirInspector() {
               ) : null}
             </div>
           )}
-        </section>
+        </SpotlightCard>
 
         {/* Right 5 cols: salted SHA-256 pseudonymization */}
-        <section
+        <SpotlightCard
+          as="section"
           aria-labelledby="privacy-inspector-heading"
           className="space-y-4 border p-5 lg:col-span-5"
           style={{
@@ -403,7 +404,11 @@ export function FhirInspector() {
                 <dt className="font-semibold" style={{ color: "var(--text-muted)" }}>
                   Audit token
                 </dt>
-                <dd className="font-mono-code mt-0.5 text-sm font-bold" style={{ color: "var(--accent-primary)" }}>
+                <dd
+                  key={pseudonymOutput.token}
+                  className="hash-reveal font-mono-code mt-0.5 text-sm font-bold"
+                  style={{ color: "var(--accent-primary)" }}
+                >
                   {pseudonymOutput.token}
                 </dd>
               </div>
@@ -411,7 +416,7 @@ export function FhirInspector() {
                 <dt className="font-semibold" style={{ color: "var(--text-muted)" }}>
                   Cross-claim key (SHA-256)
                 </dt>
-                <dd className="font-mono-code mt-0.5 break-all text-[11px]">
+                <dd key={pseudonymOutput.fullHashHex} className="hash-reveal font-mono-code mt-0.5 break-all text-[11px]">
                   {pseudonymOutput.fullHashHex}
                 </dd>
               </div>
@@ -420,7 +425,7 @@ export function FhirInspector() {
                   Paid-history matches
                 </dt>
                 <dd className="tabular-nums font-bold" style={{ color: "var(--text-primary)" }}>
-                  {ledgerMatches}
+                  <AnimatedNumber value={ledgerMatches} />
                 </dd>
               </div>
             </dl>
@@ -436,7 +441,7 @@ export function FhirInspector() {
               Enter an ID to compute its token.
             </div>
           )}
-        </section>
+        </SpotlightCard>
       </div>
     </div>
   );

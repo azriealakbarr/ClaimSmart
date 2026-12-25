@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { clamp01, sceneProgress, stepIndex, stepTargetTop } from "@/components/landing/use-scroll-scene";
+import { pointerOffset } from "@/components/landing/use-pointer-drift";
+import {
+  clamp01,
+  sceneProgress,
+  scrollProgress,
+  stepIndex,
+  stepTargetTop,
+} from "@/components/landing/use-scroll-scene";
 
 describe("clamp01", () => {
   it("clamps to 0..1 and maps non-finite input to 0", () => {
@@ -78,5 +85,58 @@ describe("stepTargetTop", () => {
   it("clamps steps outside the scene", () => {
     expect(stepTargetTop(-1, 4, 2000, 800)).toBe(stepTargetTop(0, 4, 2000, 800));
     expect(stepTargetTop(9, 4, 2000, 800)).toBe(stepTargetTop(3, 4, 2000, 800));
+  });
+});
+
+describe("scrollProgress", () => {
+  const vh = 800;
+
+  it("midline mode matches sceneProgress", () => {
+    expect(scrollProgress("midline", 0, 2000, vh)).toBe(sceneProgress(0, 2000, vh));
+    expect(scrollProgress("midline", -600, 2000, vh)).toBeCloseTo(0.5, 6);
+  });
+
+  it("pinned mode spans the sticky run from top 0 to bottom at the viewport bottom", () => {
+    expect(scrollProgress("pinned", 64, 1240, vh)).toBe(0);
+    expect(scrollProgress("pinned", 0, 1240, vh)).toBe(0);
+    expect(scrollProgress("pinned", -220, 1240, vh)).toBeCloseTo(0.5, 6);
+    expect(scrollProgress("pinned", -440, 1240, vh)).toBe(1);
+    expect(scrollProgress("pinned", -900, 1240, vh)).toBe(1);
+  });
+
+  it("pinned mode reads a scene no taller than the viewport as 0 or 1", () => {
+    expect(scrollProgress("pinned", 10, 600, vh)).toBe(0);
+    expect(scrollProgress("pinned", -10, 600, vh)).toBe(1);
+  });
+
+  it("stage mode starts at the midline and ends when the bottom reaches the viewport bottom", () => {
+    expect(scrollProgress("stage", vh / 2, 2400, vh)).toBe(0);
+    expect(scrollProgress("stage", vh - 2400, 2400, vh)).toBe(1);
+    expect(scrollProgress("stage", vh / 2 - 1000, 2400, vh)).toBeCloseTo(0.5, 6);
+    expect(scrollProgress("stage", 100, 300, vh)).toBe(1);
+    expect(scrollProgress("stage", 500, 300, vh)).toBe(0);
+  });
+
+  it("through mode runs from entering at the bottom to leaving at the top", () => {
+    expect(scrollProgress("through", vh, 400, vh)).toBe(0);
+    expect(scrollProgress("through", -400, 400, vh)).toBe(1);
+    expect(scrollProgress("through", 200, 400, vh)).toBeCloseTo(0.5, 6);
+  });
+
+  it("treats empty or non-finite heights as 0", () => {
+    expect(scrollProgress("through", 0, 0, vh)).toBe(0);
+    expect(scrollProgress("pinned", 0, Number.NaN, vh)).toBe(0);
+  });
+});
+
+describe("pointerOffset", () => {
+  it("maps the viewport centre to 0 and edges to -1 / 1", () => {
+    expect(pointerOffset(720, 450, 1440, 900)).toEqual({ x: 0, y: 0 });
+    expect(pointerOffset(0, 900, 1440, 900)).toEqual({ x: -1, y: 1 });
+  });
+
+  it("clamps outside positions and guards invalid sizes", () => {
+    expect(pointerOffset(2000, -50, 1440, 900)).toEqual({ x: 1, y: -1 });
+    expect(pointerOffset(10, 10, 0, Number.NaN)).toEqual({ x: 0, y: 0 });
   });
 });

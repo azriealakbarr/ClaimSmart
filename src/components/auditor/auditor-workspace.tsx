@@ -16,9 +16,11 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { EvidenceGraph } from "@/components/auditor/evidence-graph";
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeminiStatus } from "@/components/ui/gemini-status";
 import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, RiskMeter, RiskTierBadge } from "@/components/ui/risk-badge";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { VERDICT_LABELS } from "@/lib/data/queue-metrics";
 import {
   ALL_CLAIMS_VIEW,
@@ -267,29 +269,37 @@ export function AuditorWorkspace() {
       <dl aria-label="Queue metrics" className="ws-sheet ws-stats" data-count="5">
         <div className="ws-stat">
           <dt>Claims in queue</dt>
-          <dd>{totals.allTiers}</dd>
+          <dd>
+            <AnimatedNumber value={totals.allTiers} />
+          </dd>
         </div>
         <div className="ws-stat">
           <dt>Fast-track</dt>
           <dd style={{ color: "var(--tier-fast-fg)" }}>
-            {totals.fastTrack} / {totals.allTiers}
+            <AnimatedNumber value={totals.fastTrack} /> / {totals.allTiers}
           </dd>
         </div>
         <div className="ws-stat">
           <dt>Needs decision</dt>
-          <dd>{totals.needsDecision}</dd>
+          <dd>
+            <AnimatedNumber value={totals.needsDecision} />
+          </dd>
           <span className="ws-stat-note">Workflow status Pended</span>
         </div>
         <div className="ws-stat">
           <dt>High-risk tier</dt>
-          <dd style={{ color: "var(--tier-crit-fg)" }}>{totals.payerReview}</dd>
+          <dd style={{ color: "var(--tier-crit-fg)" }}>
+            <AnimatedNumber value={totals.payerReview} />
+          </dd>
           <span className="ws-stat-note">
             Risk score {highRiskTier ? `${highRiskTier.shortLabel} ${highRiskTier.rangeLabel}` : ""}
           </span>
         </div>
         <div className="ws-stat">
           <dt>Tariff variance at risk</dt>
-          <dd>{usd(totalVarianceAtRisk)}</dd>
+          <dd>
+            <AnimatedNumber value={totalVarianceAtRisk} format="usd" durationMs={800} />
+          </dd>
         </div>
       </dl>
 
@@ -305,35 +315,35 @@ export function AuditorWorkspace() {
 
         <div className="triage-toolbar">
           <div className="triage-filters">
-            <div className="seg" role="group" aria-label="Filter by risk tier">
-              {TIER_OPTIONS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className="seg-option"
-                  aria-pressed={tierFilter === option.id}
-                  onClick={() => setTierFilter(option.id)}
-                >
-                  {option.tone ? <span className="seg-dot" data-tone={option.tone} aria-hidden="true" /> : null}
-                  <span>{option.label}</span>
-                  <span className="seg-count tabular-nums">{counts[TIER_COUNT_KEY[option.id]]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="seg" role="group" aria-label="Filter by workflow status">
-              {STATUS_OPTIONS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className="seg-option"
-                  aria-pressed={statusFilter === option.id}
-                  onClick={() => setStatusFilter(option.id)}
-                >
-                  <span>{option.label}</span>
-                  <span className="seg-count tabular-nums">{counts[STATUS_COUNT_KEY[option.id]]}</span>
-                </button>
-              ))}
-            </div>
+            <SlidingTabs
+              ariaLabel="Filter by risk tier"
+              value={tierFilter}
+              onChange={setTierFilter}
+              options={TIER_OPTIONS.map((option) => ({
+                id: option.id,
+                label: (
+                  <>
+                    {option.tone ? <span className="seg-dot" data-tone={option.tone} aria-hidden="true" /> : null}
+                    <span>{option.label}</span>
+                    <span className="seg-count tabular-nums">{counts[TIER_COUNT_KEY[option.id]]}</span>
+                  </>
+                ),
+              }))}
+            />
+            <SlidingTabs
+              ariaLabel="Filter by workflow status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={STATUS_OPTIONS.map((option) => ({
+                id: option.id,
+                label: (
+                  <>
+                    <span>{option.label}</span>
+                    <span className="seg-count tabular-nums">{counts[STATUS_COUNT_KEY[option.id]]}</span>
+                  </>
+                ),
+              }))}
+            />
           </div>
 
           <div className="triage-search">

@@ -64,7 +64,7 @@ All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking
 
 ## 4. One-Line Decision Ledger & Purpose-Gate Reasons (`R-31`)
 
-- **Gradients (T22 exception):** only two, both requested by the user: a faint clinical-teal radial ambience behind the landing hero (`.hero-ambient`, `--ambient-teal`) and the AI loading shimmer (`.ai-shimmer`). No glows, glassmorphism, or background grids anywhere.
+- **Gradients (T22 exception):** only the ones the user requested: a faint clinical-teal radial ambience behind the landing hero (`.hero-light`, `--ambient-teal`), the AI loading shimmer (`.ai-shimmer`, `.mode-pill` sheen), and the `SpotlightCard` cursor highlight (`--spotlight-fill` / `--spotlight-ring`, teal at 12-14% Light, cyan at 14-22% Dark, fine pointers only). The dossier carries one teal elevation shadow that settles in with the hero scene. No glassmorphism, neon, purple, or background grids anywhere.
 - **Why otherwise no gradients, glows, glassmorphism, or background grids?** Clinical coders and insurance auditors read dense text and numeric evidence; flat paper-and-ink contrast maximizes scan speed (`R-01`, `R-07`, `R-10`, `R-13`).
 - **Why selective elevation shadow (`0 12px 32px -12px rgba(15, 20, 24, 0.14)`) only on modals and the Hero Dossier Sheet?** Marks true z-axis overlay hierarchy without making workspace panels float (`R-12`).
 - **Why custom geometric FHIR cross-check mark SVG?** User-approved geometric emblem combining a medical cross and an audit checkmark at `24x24` viewBox (`R-23`).
@@ -130,13 +130,26 @@ Pattern sources: `Milkgraph` (`/trace` incident card + Evidence Graph, `componen
 
 ---
 
-## 8. Landing Motion System (T21)
+## 8. Landing Motion System (T21, extended in T22)
 
-No animation library. Three primitives in `src/components/landing/`:
+Only one motion dependency: `lenis` for wheel inertia on `/` (`smooth-scroll.tsx`; touch stays native, anchors keep the native jump so focus moves, destroyed under reduced motion). Everything else is `requestAnimationFrame` plus CSS custom properties, so per-frame motion causes no React render.
 
-- **`useScrollScene(stepCount)`** (`use-scroll-scene.ts`): one `requestAnimationFrame` per scroll/resize burst (passive listeners). Writes `--scene-p` (0..1, share of the scene the viewport midline has passed) straight onto the element, so per-frame motion causes no React render; `activeStep` state changes only when the band index changes. `scrollToStep(i)` scrolls the midline to the centre of band `i`. Pure math (`clamp01`, `sceneProgress`, `stepIndex`, `stepTargetTop`) is unit-tested. Under `prefers-reduced-motion: reduce`, `--scene-p` is pinned to `1` and step jumps are instant.
-- **`Reveal`** (`reveal.tsx`): `IntersectionObserver`, fires once, 12-14px lift + opacity over 560ms `--ease-out`, stagger slot `--delay` x 70ms. Content is hidden only inside `@media (scripting: enabled) and (prefers-reduced-motion: no-preference)`, so it stays visible without JS or with reduced motion.
+- **`useScrollScene(stepCount, mode)`** (`use-scroll-scene.ts`): one rAF per scroll/resize burst writes `--scene-p` (0..1) on the element; `activeStep` re-renders only when the band changes. Modes (pure `scrollProgress()`, unit-tested): `midline` (walkthrough chapters), `pinned` (hero sticky run), `stage` (report: 0 at the midline, 1 when its bottom meets the viewport bottom, so the pin and the progress end together), `through` (any block: enters at the bottom, leaves at the top). Reduced motion pins `--scene-p` to 1.
+- **`ScrollScene`** (`scroll-scene.tsx`): client wrapper that gives a server-rendered block its own `--scene-p`. Children use `.scene-rise` (lift and fade into place, keyed by `--i`) and `.scene-drift` (slow parallax after settling). CSS fallbacks show the settled layout without JS.
+- **`usePointerDrift()`** (`use-pointer-drift.ts`): `--mx` / `--my` (-1..1) on fine pointers only, rAF-batched.
+- **Scroll zones on `/`:** hero (155dvh pinned stage, sticky by its bottom edge when taller than the viewport via `--pin-gap`; six evidence chips at >= 1280px align from scattered diagonals, the dossier settles from `rotateX(6deg)`, the canvas curtain rises over the last 30%), report (300vh pinned split; manifesto lines light per band, progress rail, WHO / OECD / HIRA cards fill meters and tick readouts), walkthrough (beams on the signal rail, continuous chapter focus, vertical progress fill), FHIR marquee band (autoplay plus scroll offset), comparison (pipeline and row stagger, column highlight on hover), workspace ledger, references, closing wordmark slide.
+- **Values come from the engine:** chip values (BP 118/76, lactate 1.1, R57.1 +84, ketorolac 5d, token, 0d overlap), workspace preview badges, and walkthrough data all read `auditClaimBundle()` on the golden fixtures (`golden-audits.ts`). Benchmark figures are quoted verbatim; meters and readouts restate the same figure.
+- **Reduced motion:** no pin, no Lenis, no marquee loop or beam pulse, every transform removed and every line at full opacity.
 - **Landing header** (`landing-header.tsx`): 4 anchors (`Overview`, `Walkthrough`, `Comparison`, `References`) inline at `>= 1024px`, a 4-column 44px row below; active anchor from an `IntersectionObserver` (`aria-current="location"`); a 2px `--accent-primary` hairline scaled by `--scroll-progress`.
+
+### Shared primitives (`src/components/ui/`, sources in `docs/DESIGN-RESOURCES.md`)
+| Primitive | Pattern source | Used in |
+| :--- | :--- | :--- |
+| `AnimatedNumber` | React Bits `CountUp`, NumberFlow | Dossier score and tariff, report readouts, `/coder` focal card and checklist count, `/auditor` KPI strip, `/fhir-inspector` rule count and ledger matches |
+| `SlidingTabs` | 21st.dev / shadcn animated tab indicator | Walkthrough stages below 1024px, `/auditor` risk tier and workflow status filters, `/fhir-inspector` bundle presets. WAI-ARIA radio group (Arrow keys, Home, End) |
+| `SpotlightCard` | 21st.dev / Aceternity spotlight card | Report cards, pipeline steps, comparison ledger, workspace ledger, `/coder` narrative and result sheets, `/fhir-inspector` panels |
+| `FhirMarquee` | Magic UI `Marquee` | Divider between walkthrough and comparison |
+| `SignalBeam` | Magic UI `AnimatedBeam` | Walkthrough signal rail, flagged edges in the `/auditor` evidence graph |
 
 Walkthrough data is never typed by hand: every value in the specimen card (token, checklist, overlap dates, DUR results, sub-scores, tiers) comes from `auditClaimBundle()` on the golden fixtures and `RISK_TIERS`.
 

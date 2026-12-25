@@ -4,29 +4,20 @@ import Link from "next/link";
 import React, { useState } from "react";
 import { ArrowRight, FileCheck2, GitCompareArrows, ShieldCheck, Stethoscope } from "lucide-react";
 import { Cite } from "@/components/landing/citations";
+import { auditedGolden, type AuditedClaim } from "@/components/landing/golden-audits";
 import { useScrollScene } from "@/components/landing/use-scroll-scene";
 import { SimulatedSandboxBadge } from "@/components/shell/sandbox-badge";
 import { RiskTierBadge } from "@/components/ui/risk-badge";
-import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
-import { auditClaimBundle, type ExplainableAuditReport } from "@/lib/engine/audit-claim";
+import { SignalBeam } from "@/components/ui/signal-beam";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
 import { RISK_TIERS, type RiskTierCode } from "@/lib/engine/risk-tiers";
-import type { ClaimBundle } from "@/lib/fhir/schemas";
 import { workspaceTitle, type WorkspaceHref } from "@/lib/nav";
 
-interface AuditedClaim {
-  bundle: ClaimBundle;
-  report: ExplainableAuditReport;
-}
-
-function audited(claimId: string): AuditedClaim | null {
-  const bundle = GOLDEN_CLAIM_BUNDLES.find((b) => b.claim.claimId === claimId);
-  return bundle ? { bundle, report: auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER) } : null;
-}
-
-const UPCODED = audited("CLM-2026-0104");
-const OVERLAP = audited("CLM-2026-0109");
-const INTERACTION = audited("CLM-2026-0115");
-const CLEAN = audited("CLM-2026-0121");
+const UPCODED = auditedGolden("CLM-2026-0104");
+const OVERLAP = auditedGolden("CLM-2026-0109");
+const INTERACTION = auditedGolden("CLM-2026-0115");
+const CLEAN = auditedGolden("CLM-2026-0121");
 const TIER_SAMPLES = [UPCODED, OVERLAP, INTERACTION, CLEAN].filter(
   (claim): claim is AuditedClaim => claim !== null
 );
@@ -40,6 +31,7 @@ const TIER_WORKSPACE: Record<RiskTierCode, { href: WorkspaceHref; action: string
 const STAGES = [
   {
     short: "Privacy",
+    rail: "Privacy Gate (SHA-256)",
     title: "Privacy gate",
     icon: ShieldCheck,
     body: "The national ID is salted and hashed before any other rule runs. Engines that compare claims across facilities only ever receive the token.",
@@ -47,6 +39,7 @@ const STAGES = [
   },
   {
     short: "Evidence",
+    rail: "Clinical-Code Evidence Matcher",
     title: "Clinical-code evidence matcher",
     icon: Stethoscope,
     body: "Each billed ICD-10 code carries a rubric of required vitals, labs and interventions. R57.1 needs hypotension or hypoperfusion plus a fluid bolus or vasopressor. The bundle records none of them, and the discharge summary negates shock.",
@@ -54,6 +47,7 @@ const STAGES = [
   },
   {
     short: "Overlap + DUR",
+    rail: "Cross-Facility & HIRA DUR",
     title: "Cross-facility and HIRA DUR gate",
     icon: GitCompareArrows,
     body: "Encounters that share a token sit on one timeline, so two inpatient stays at different hospitals on the same dates surface together. Prescriptions are screened at the point of care, modelled on the Korean HIRA DUR program.",
@@ -62,6 +56,7 @@ const STAGES = [
   },
   {
     short: "Tier",
+    rail: "Deterministic Risk Tier",
     title: "Deterministic risk tier and action",
     icon: FileCheck2,
     body: "Sub-scores from the three engines add up to a 0 to 100 risk index, capped at 100. The tier picks the route: straight to payment, back to the coder, or pended for the payer. A language model may read narrative text, but it never sets the score.",
@@ -292,6 +287,9 @@ function TierPanel() {
 
 const PANELS = [PrivacyPanel, EvidencePanel, CrossFacilityPanel, TierPanel] as const;
 
+/** Horizontal position (percent) of a stage node on the signal rail. */
+const nodeX = (index: number) => ((index + 0.5) / STAGES.length) * 100;
+
 function SpecimenStage({ step, scrollLinked }: { step: number; scrollLinked: boolean }) {
   const reach = scrollLinked ? "var(--scene-p, 0)" : (step + 0.5) / STAGES.length;
   return (
@@ -307,18 +305,41 @@ function SpecimenStage({ step, scrollLinked }: { step: number; scrollLinked: boo
         <svg className="signal-rail" viewBox="0 0 100 4" preserveAspectRatio="none" focusable="false">
           <path className="signal-base" d="M0 2 H100" pathLength={1} />
           <path className="signal-trace" d="M0 2 H100" pathLength={1} />
+          {STAGES.map((stage, index) => (
+            <SignalBeam
+              key={stage.title}
+              d={`M${index === 0 ? 0 : nodeX(index - 1)} 2 H${nodeX(index)}`}
+              active={index <= step}
+              showTrack={false}
+              durationMs={1600}
+              delayMs={index * 220}
+            />
+          ))}
         </svg>
+        <span className="signal-origin" />
         {STAGES.map((stage, index) => (
           <span
             key={stage.title}
             className="signal-node"
             data-state={index === step ? "active" : index < step ? "done" : "idle"}
-            style={{ left: `${((index + 0.5) / STAGES.length) * 100}%` }}
+            style={{ left: `${nodeX(index)}%` }}
           >
             {String(index + 1).padStart(2, "0")}
           </span>
         ))}
       </div>
+      <ol className="signal-labels" aria-label="Engine path from the raw FHIR R4 bundle">
+        {STAGES.map((stage, index) => (
+          <li
+            key={stage.title}
+            data-state={index === step ? "active" : index < step ? "done" : "idle"}
+            style={{ left: `${nodeX(index)}%` }}
+          >
+            <span className="signal-label-long">{stage.rail}</span>
+            <span className="signal-label-short">{stage.short}</span>
+          </li>
+        ))}
+      </ol>
 
       <div className="specimen-panels">
         {STAGES.map((stage, index) => {
@@ -375,17 +396,20 @@ export function AuditWalkthrough() {
   return (
     <>
       {/* Desktop: sticky specimen on the left, scroll-driven chapters on the right */}
-      <div ref={ref} className="walkthrough-scene mt-12 hidden lg:grid lg:grid-cols-12 lg:gap-12">
+      <div ref={ref} className="walkthrough-scene mt-14 hidden lg:grid lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-7">
           <div className="walkthrough-sticky">
             <SpecimenStage step={activeStep} scrollLinked />
           </div>
         </div>
-        <ol className="lg:col-span-5" aria-label="Audit stages">
+        <ol className="chapters lg:col-span-5" aria-label="Audit stages">
+          <li className="chapters-rail" aria-hidden="true">
+            <span className="chapters-rail-fill" />
+          </li>
           {STAGES.map((stage, index) => {
             const active = index === activeStep;
             return (
-              <li key={stage.title} className="chapter" data-active={active}>
+              <li key={stage.title} className="chapter" data-active={active} style={{ "--i": index }}>
                 <button
                   type="button"
                   className="chapter-button"
@@ -406,22 +430,23 @@ export function AuditWalkthrough() {
 
       {/* Below lg: step selector drives the same specimen */}
       <div className="mt-10 lg:hidden">
-        <div role="group" aria-label="Audit stages" className="walkthrough-pills">
-          {STAGES.map((stage, index) => (
-            <button
-              key={stage.title}
-              type="button"
-              aria-pressed={index === mobileStep}
-              onClick={() => setMobileStep(index)}
-              className="walkthrough-pill"
-            >
-              <span className="font-mono-code tabular-nums text-[11px] font-semibold">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <span className="text-[12px] font-semibold leading-tight">{stage.short}</span>
-            </button>
-          ))}
-        </div>
+        <SlidingTabs
+          ariaLabel="Audit stages"
+          className="walkthrough-tabs"
+          value={String(mobileStep)}
+          onChange={(id) => setMobileStep(Number(id))}
+          options={STAGES.map((stage, index) => ({
+            id: String(index),
+            label: (
+              <>
+                <span className="font-mono-code tabular-nums text-[11px] font-semibold">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="text-[12px] font-semibold leading-tight">{stage.short}</span>
+              </>
+            ),
+          }))}
+        />
         <div key={mobileStep} className="ledger-rise mt-6">
           <h3 className="display-editorial text-[1.5rem] leading-tight">{STAGES[mobileStep]?.title}</h3>
           <ChapterBody index={mobileStep} />
