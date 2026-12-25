@@ -45,13 +45,13 @@ The full rehearsal checklist, curl checks, offline fallback, and reset procedure
 
 ## Screens
 
-Captured from the production build at 1440 px, device scale factor 2, during the runbook rehearsal on 2026-12-25.
+Captured on 2026-12-25 from the production build (`npm run build && npm start`, `api` mode, fresh Golden Seed) at 1440 x 900, device scale factor 2, Light theme, following the [`docs/DEMO-RUNBOOK.md`](docs/DEMO-RUNBOOK.md) rehearsal path.
 
 | Route | Screen |
 | :--- | :--- |
-| `/` Overview: editorial brief, live pre-audit dossier, cited benchmarks | [![Landing](docs/mockup/01-landing-1440@2x.png)](docs/mockup/01-landing-1440@2x.png) |
+| `/` Overview: hero headline and the Living Claim Folio for `CLM-2026-0104` | [![Landing](docs/mockup/01-landing-1440@2x.png)](docs/mockup/01-landing-1440@2x.png) |
 | `/coder` Casemix Pre-Audit after **Align to DRG-392 ($680)** | [![Coder aligned](docs/mockup/03-coder-0104-aligned-1440@2x.png)](docs/mockup/03-coder-0104-aligned-1440@2x.png) |
-| `/auditor` Adjudication Queue after the live update from Tab A | [![Auditor live update](docs/mockup/04-auditor-live-update-1440@2x.png)](docs/mockup/04-auditor-live-update-1440@2x.png) |
+| `/auditor` Adjudication Queue KPIs and triage queue after the live update from Tab A | [![Auditor live update](docs/mockup/04-auditor-live-update-1440@2x.png)](docs/mockup/04-auditor-live-update-1440@2x.png) |
 | `/auditor` role guard: `403 FORBIDDEN` with one-click role switch | [![Role guard](docs/mockup/05-auditor-403-role-guard-1440@2x.png)](docs/mockup/05-auditor-403-role-guard-1440@2x.png) |
 | `/auditor` FHIR and cross-claim evidence graph for `CLM-2026-0109` | [![Evidence graph](docs/mockup/06-auditor-evidence-graph-1440@2x.png)](docs/mockup/06-auditor-evidence-graph-1440@2x.png) |
 | `/fhir-inspector` schema validation and salted SHA-256 pseudonymization | [![FHIR Inspector](docs/mockup/07-fhir-inspector-1440@2x.png)](docs/mockup/07-fhir-inspector-1440@2x.png) |
