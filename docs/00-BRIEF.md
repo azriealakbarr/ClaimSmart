@@ -41,5 +41,5 @@ ClaimSmart originates from an unsubmitted, never-implemented healthcare deeptech
 | :--- | :--- | :--- | :--- |
 | Q1 | Product name for international judges | **ClaimSmart** | Locked |
 | Q2 | Core engine vs LLM usage | Deterministic FHIR/Clinical/DUR engine first; optional Gemini structured note extractor if time permits | Locked |
-| Q3 | How to split work between Antigravity & Kiro (3,600 tokens) | Antigravity handles heavy docs, architecture, scaffolding, and multi-file builds; `.kiro/steering` + `PROMPT-KIRO.md` allow Kiro to pick up isolated tasks with minimal token burn | Locked |
+| Q3 | How to split work between Antigravity & Kiro (3,600 tokens) | Antigravity handles heavy docs, architecture, scaffolding, and multi-file builds; `.kiro/steering` and `docs/04-TODO.md` allow Kiro to pick up isolated tasks with minimal token burn | Locked |
 | Q4 | UI visual direction & asset confirmation (`R-37` & `R-23`) | Confirm with user before creating `docs/08-DESIGN.md` and UI components | Pending user choice |

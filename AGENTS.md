@@ -45,7 +45,6 @@ Instead of retrospective post-payment sampling, ClaimSmart sits between hospital
 - All UI copy, code identifiers, comments, and documentation are in **English**.
 
 ## Lazy-Load Guide ("When to Read Docs")
-- **O2G-Main UI, Copywriting & Architecture Benchmark (MUST READ for UI/BE maturation)** -> `docs/O2G-REFERENCES.md`
 - **Backend `/api/v1` Endpoints, Persistence & SSE Sync Contract** -> `docs/09-API-CONTRACT.md`
 - Resuming across agents/sessions (Antigravity <-> Kiro) -> `docs/04-TODO.md` (and `docs/HANDOFF.md` if present)
 - Original brief, constraints, open assumptions -> `docs/00-BRIEF.md`

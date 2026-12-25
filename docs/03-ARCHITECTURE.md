@@ -101,7 +101,7 @@ Tasks marked **[Kiro-Friendly]** are modular and low-context if the user wants t
 
 | ID | Phase | Task | Agent Fit | Done Criteria |
 | :--- | :--- | :--- | :--- | :--- |
-| **T1** | Foundation | Write O2G project specification (`00-BRIEF`..`07-RULES`, `AI-PRIMITIVES`, `AGENTS.md`, `.kiro/steering`, `PROMPT-KIRO.md`) | Antigravity | Docs complete and cross-referenced |
+| **T1** | Foundation | Write O2G project specification (`00-BRIEF`..`07-RULES`, `AI-PRIMITIVES`, `AGENTS.md`, `.kiro/steering`) | Antigravity | Docs complete and cross-referenced |
 | **T2** | Design Lock | Confirm R-37 visual direction & R-23 assets with user, then author `docs/08-DESIGN.md` | Antigravity | `docs/08-DESIGN.md` locked with explicit tokens & ENERGY/RHYTHM/MOTION dials |
 | **T3** | Scaffold | Initialize Next.js App Router + TS strict + Tailwind v4 + Vitest + Knip + CSS token theme in `e:\lomba\GenHacks` | Antigravity | `npm run build`, `typecheck`, `lint`, `test`, `knip` all green |
 | **T4** | FHIR & Privacy | Build `src/lib/fhir/schemas.ts` (HL7 FHIR R4 Bundle Zod schemas) + `src/lib/privacy/pseudonymize.ts` (salted SHA-256) + tests | Antigravity | Schema & privacy unit tests pass |
