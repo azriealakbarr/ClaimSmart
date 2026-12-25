@@ -27,7 +27,12 @@ const BACKOFF_JITTER_MS = 250;
  * models, the bare `gemini-pro`, and `-latest` aliases. A `GEMINI_MODEL` override that matches
  * is ignored instead of failing every request.
  */
-const RETIRED_MODEL_PATTERNS: readonly RegExp[] = [/^gemini-1\./, /^gemini-2\.0-/, /^gemini-pro(-vision)?$/, /-latest$/];
+const RETIRED_MODEL_PATTERNS: readonly RegExp[] = [
+  /^gemini-1\./,
+  /^gemini-2\.[05]-/, // <-- tambahkan 2.5 di sini
+  /^gemini-pro(-vision)?$/,
+  /-latest$/,
+];
 
 /** Keeps the model ID safe to interpolate into a URL path. */
 const MODEL_ID_PATTERN = /^gemini-[a-z0-9.-]+$/;
