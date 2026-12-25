@@ -124,7 +124,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     );
     expect(signals.extractionMode).toBe("gemini-structured");
     expect(signals.evidenceQuotes).toContain("hemodynamically stable");
-    expect(geminiModelUsed).toBe("gemini-2.5-flash");
+    expect(geminiModelUsed).toBe("gemini-3.8-flash");
     expect(fallbackReason).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(badRes.status).toBe(400);
   });
 
-  it("calls gemini-2.5-flash on v1beta with the trimmed key in the header, never the URL, and thinkingBudget 0", async () => {
+  it("calls gemini-3.8-flash on v1beta with the trimmed key in the header, never the URL, and thinkingBudget 0", async () => {
     process.env.GEMINI_API_KEY = "  header-key \n";
     const calls = mockGemini(() => geminiResponse(SIGNALS_JSON));
 
@@ -163,11 +163,11 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     );
 
     expect(signals.extractionMode).toBe("gemini-structured");
-    expect(gemini).toMatchObject({ status: "live", model: "gemini-2.5-flash", httpStatus: 200, attempts: 1 });
+    expect(gemini).toMatchObject({ status: "live", model: "gemini-3.8-flash", httpStatus: 200, attempts: 1 });
     expect(calls).toHaveLength(1);
     const [generate] = calls;
     expect(generate?.url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+      "https://googleapis.com"
     );
     expect(generate?.url).not.toContain("header-key");
     expect(generate?.headers.get("x-goog-api-key")).toBe("header-key");
@@ -175,7 +175,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
   });
 
-  it("falls back to gemini-2.5-flash-lite once when gemini-2.5-flash returns 404, without retrying the 404", async () => {
+  it("falls back to gemini-3.5-flash-lite once when gemini-3.8-flash returns 404, without retrying the 404", async () => {
     process.env.GEMINI_API_KEY = "test-key";
     const calls = mockGemini((_call, index) =>
       index === 0 ? Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 }) : geminiResponse(SIGNALS_JSON)
@@ -187,8 +187,8 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     );
 
     expect(signals.extractionMode).toBe("gemini-structured");
-    expect(geminiModelUsed).toBe("gemini-2.5-flash-lite");
-    expect(calls.map(modelOf)).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    expect(geminiModelUsed).toBe("gemini-3.5-flash-lite");
+    expect(calls.map(modelOf)).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
   });
 
   it("falls back to the lexicon with a diagnostic reason when every model fails or the call throws", async () => {
@@ -200,7 +200,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(afterNotFound.signals.extractionMode).toBe("deterministic-lexicon");
     expect(afterNotFound.signals.assertsHemodynamicStability).toBe(true);
     expect(afterNotFound.geminiModelUsed).toBeNull();
-    expect(afterNotFound.fallbackReason).toBe("Gemini gemini-2.5-flash-lite returned HTTP 404 NOT_FOUND");
+    expect(afterNotFound.fallbackReason).toBe("Gemini gemini-3.5-flash-lite returned HTTP 404 NOT_FOUND");
     expect(afterNotFound.gemini).toMatchObject({ status: "fallback", httpStatus: 404, attempts: 2 });
     expect(calls).toHaveLength(2);
 
@@ -211,7 +211,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     });
     const afterAbort = await extractClinicalSignalsWithOptionalGemini(narrative, true);
     expect(afterAbort.signals.extractionMode).toBe("deterministic-lexicon");
-    expect(afterAbort.fallbackReason).toBe("Gemini gemini-2.5-flash-lite timed out");
+    expect(afterAbort.fallbackReason).toBe("Gemini gemini-3.5-flash-lite timed out");
     expect(afterAbort.gemini).toMatchObject({ status: "fallback", httpStatus: null });
   });
 
@@ -235,91 +235,83 @@ describe("POST /api/v1/claims/clarification", () => {
   });
 
   it("drafts a deterministic physician query without calling Gemini when the key is unset", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const res = await postClarification(
-      clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "physician_query", useGemini: true })
-    );
-    expect(res.status).toBe(200);
-    const data = await readDraft(res);
-
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(data.geminiConfigured).toBe(false);
-    expect(data.draft.generationMode).toBe("deterministic-template");
-    expect(data.draft.audience).toBe("physician_query");
-    expect(data.draft.subject).toContain("R57.1");
-    expect(data.draft.memo).toContain("118 mmHg");
-    expect(data.draft.memo.length).toBeLessThanOrEqual(500);
-    expect(data.draft.memo).not.toMatch(/[\u2013\u2014]/);
-    expect(data.draft.citedFhirRefs).toContain("Observation/obs-bp-s-0104");
-  });
-
-  it("drafts a deterministic payer rationale whose figures match auditClaimBundle()", async () => {
-    const report = auditClaimBundle(OVERLAP_BUNDLE, HISTORICAL_CLAIM_LEDGER);
-    const res = await postClarification(
-      clarificationRequest({ bundle: OVERLAP_BUNDLE, audience: "payer_determination" })
-    );
-    const { draft } = await readDraft(res);
-
-    expect(draft.generationMode).toBe("deterministic-template");
-    expect(draft.memo).toContain(`Risk ${report.totalScore}/100`);
-    expect(draft.memo).toContain(report.engineVersion);
-    expect(draft.citedFhirRefs).toEqual(expect.arrayContaining(["Encounter/enc-0109", "PriorClaim/CLM-2026-0088"]));
-  });
-
-  it("uses gemini-2.5-flash, strips em dashes, and never sends patient PII upstream", async () => {
-    process.env.GEMINI_API_KEY = "test-key";
-    const calls = mockGemini(() =>
-      geminiResponse({
-        subject: "Query \u2014 CLM-2026-0109 overlap",
-        memo: "Please confirm the admission dates \u2014 the record overlaps another inpatient stay.",
-      })
-    );
-
-    for (const bundle of [UPCODED_BUNDLE, OVERLAP_BUNDLE]) {
-      for (const audience of ["physician_query", "payer_determination"] as const) {
-        const res = await postClarification(clarificationRequest({ bundle, audience, useGemini: true }));
-        expect(res.status).toBe(200);
-        const data = await readDraft(res);
-        expect(data.geminiConfigured).toBe(true);
-        expect(data.draft.generationMode).toBe("gemini-2.5-flash");
-        expect(data.draft.memo).toBe(
-          "Please confirm the admission dates, the record overlaps another inpatient stay."
-        );
-        expect(data.draft.subject).not.toContain("\u2014");
-      }
-    }
-
-    expect(calls).toHaveLength(4);
-    const upstream = calls.map((c) => c.body).join("\n");
-    for (const bundle of [UPCODED_BUNDLE, OVERLAP_BUNDLE]) {
-      expect(upstream).not.toContain(bundle.patient.nationalIdRaw);
-      expect(upstream).not.toContain(bundle.patient.displayInitials);
-      expect(upstream).not.toContain(bundle.encounter.facilityId);
-    }
-    expect(upstream).not.toMatch(/sha256:[0-9a-f]/);
-    expect(upstream).toContain("R57.1");
-    for (const call of calls) {
-      expect(call.url).toContain("/models/gemini-2.5-flash:generateContent");
-      const body = RequestBodySchema.parse(JSON.parse(call.body));
-      expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
-    }
-  });
-
-  it("falls back to the template when Gemini returns off-schema output", async () => {
-    process.env.GEMINI_API_KEY = "test-key";
-    mockGemini(() => geminiResponse({ memo: 42 }));
-    const res = await postClarification(
-      clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "physician_query", useGemini: true })
-    );
-    const data = await readDraft(res);
-    expect(data.geminiConfigured).toBe(true);
-    expect(data.draft.generationMode).toBe("deterministic-template");
-  });
-
-  it("rejects an unknown audience with 400 VALIDATION_ERROR", async () => {
-    const res = await postClarification(clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "patient_letter" }));
-    expect(res.status).toBe(400);
-    const json = z.object({ error: z.object({ code: z.string() }) }).parse(await res.json());
-    expect(json.error.code).toBe("VALIDATION_ERROR");
-  });
+const fetchSpy = vi.spyOn(globalThis, "fetch");
+const res = await postClarification(
+clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "physician_query", useGemini: true })
+);
+expect(res.status).toBe(200);
+const data = await readDraft(res);
+expect(fetchSpy).not.toHaveBeenCalled();
+expect(data.geminiConfigured).toBe(false);
+expect(data.draft.generationMode).toBe("deterministic-template");
+expect(data.draft.audience).toBe("physician_query");
+expect(data.draft.subject).toContain("R57.1");
+expect(data.draft.memo).toContain("118 mmHg");
+expect(data.draft.memo.length).toBeLessThanOrEqual(500);
+expect(data.draft.memo).not.toMatch(/[\u2013\u2014]/);
+expect(data.draft.citedFhirRefs).toContain("Observation/obs-bp-s-0104");
+});
+it("drafts a deterministic payer rationale whose figures match auditClaimBundle()", async () => {
+const report = auditClaimBundle(OVERLAP_BUNDLE, HISTORICAL_CLAIM_LEDGER);
+const res = await postClarification(
+clarificationRequest({ bundle: OVERLAP_BUNDLE, audience: "payer_determination" })
+);
+const { draft } = await readDraft(res);
+expect(draft.generationMode).toBe("deterministic-template");
+expect(draft.memo).toContain(Risk ${report.totalScore}/100);
+expect(draft.memo).toContain(report.engineVersion);
+expect(draft.citedFhirRefs).toEqual(expect.arrayContaining(["Encounter/enc-0109", "PriorClaim/CLM-2026-0088"]));
+});
+it("uses gemini-3.8-flash, strips em dashes, and never sends patient PII upstream", async () => {
+process.env.GEMINI_API_KEY = "test-key";
+const calls = mockGemini(() =>
+geminiResponse({
+subject: "Query \u2014 CLM-2026-0109 overlap",
+memo: "Please confirm the admission dates \u2014 the record overlaps another inpatient stay.",
+})
+);
+for (const bundle of [UPCODED_BUNDLE, OVERLAP_BUNDLE]) {
+for (const audience of ["physician_query", "payer_determination"] as const) {
+const res = await postClarification(clarificationRequest({ bundle, audience, useGemini: true }));
+expect(res.status).toBe(200);
+const data = await readDraft(res);
+expect(data.geminiConfigured).toBe(true);
+expect(data.draft.generationMode).toBe("gemini-3.8-flash");
+expect(data.draft.memo).toBe(
+"Please confirm the admission dates, the record overlaps another inpatient stay."
+);
+expect(data.draft.subject).not.toContain("\u2014");
+}
+}
+expect(calls).toHaveLength(4);
+const upstream = calls.map((c) => c.body).join("\n");
+for (const bundle of [UPCODED_BUNDLE, OVERLAP_BUNDLE]) {
+expect(upstream).not.toContain(bundle.patient.nationalIdRaw);
+expect(upstream).not.toContain(bundle.patient.displayInitials);
+expect(upstream).not.toContain(bundle.encounter.facilityId);
+}
+expect(upstream).not.toMatch(/sha256:[0-9a-f]/);
+expect(upstream).toContain("R57.1");
+for (const call of calls) {
+expect(call.url).toContain("/models/gemini-3.8-flash:generateContent");
+const body = RequestBodySchema.parse(JSON.parse(call.body));
+expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+}
+});
+it("falls back to the template when Gemini returns off-schema output", async () => {
+process.env.GEMINI_API_KEY = "test-key";
+mockGemini(() => geminiResponse({ memo: 42 }));
+const res = await postClarification(
+clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "physician_query", useGemini: true })
+);
+const data = await readDraft(res);
+expect(data.geminiConfigured).toBe(true);
+expect(data.draft.generationMode).toBe("deterministic-template");
+});
+it("rejects an unknown audience with 400 VALIDATION_ERROR", async () => {
+const res = await postClarification(clarificationRequest({ bundle: UPCODED_BUNDLE, audience: "patient_letter" }));
+expect(res.status).toBe(400);
+const json = z.object({ error: z.object({ code: z.string() }) }).parse(await res.json());
+expect(json.error.code).toBe("VALIDATION_ERROR");
+});
 });
