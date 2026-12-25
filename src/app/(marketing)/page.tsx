@@ -5,6 +5,7 @@ import { AuditWalkthrough } from "@/components/landing/audit-walkthrough";
 import { Cite, REFERENCES } from "@/components/landing/citations";
 import { PreAuditDossier } from "@/components/landing/pre-audit-dossier";
 import { Reveal } from "@/components/landing/reveal";
+import { TriagePipeline } from "@/components/landing/triage-pipeline";
 import { GOLDEN_CLAIM_BUNDLES } from "@/lib/demo/scenarios";
 import { CLAIMSMART_ENGINE_VERSION } from "@/lib/engine/audit-claim";
 import type { WorkspaceHref } from "@/lib/nav";
@@ -65,7 +66,7 @@ export default function HomePage() {
       <section
         id="overview"
         aria-labelledby="hero-heading"
-        className="landing-anchor-target mx-auto max-w-7xl px-4 pt-12 sm:px-6 sm:pt-20"
+        className="landing-anchor-target hero-ambient mx-auto max-w-7xl px-4 pt-12 sm:px-6 sm:pt-20"
       >
         <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-7 lg:pt-6">
@@ -75,7 +76,7 @@ export default function HomePage() {
 
             <h1
               id="hero-heading"
-              className="display-editorial ledger-rise mt-6 text-[2.6rem] leading-[1.04] sm:text-[3.6rem] lg:text-[4.3rem]"
+              className="display-editorial ledger-rise mt-6 text-[2.5rem] leading-[1.05] sm:text-[3.4rem] lg:text-[3.9rem]"
               style={{ "--stagger": 1 }}
             >
               Clinical evidence, checked <em>before</em> the claim leaves the hospital.
@@ -98,6 +99,7 @@ export default function HomePage() {
                   backgroundColor: "var(--accent-primary)",
                   color: "var(--accent-on-primary)",
                   borderRadius: "var(--radius-sm)",
+                  boxShadow: "var(--shadow-lift)",
                 }}
               >
                 <Stethoscope className="h-4 w-4" aria-hidden="true" />
@@ -118,8 +120,10 @@ export default function HomePage() {
               </Link>
             </div>
 
+            <TriagePipeline />
+
             <dl
-              className="hero-facts ledger-rise mt-14 grid grid-cols-1 border-t sm:grid-cols-3"
+              className="hero-facts ledger-rise mt-12 grid grid-cols-1 border-t sm:grid-cols-3"
               style={{ "--stagger": 4, borderColor: "var(--border-strong)" }}
             >
               <div>

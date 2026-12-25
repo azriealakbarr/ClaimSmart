@@ -41,6 +41,20 @@ export function RiskTierBadge({
   );
 }
 
+/** Compact 0-100 bar next to the tier badge; the number is the accessible value. */
+export function RiskMeter({ score, tone }: { score: number; tone: RiskTierMeta["tone"] }) {
+  const value = Math.min(100, Math.max(0, Math.round(score)));
+  return (
+    <span className="risk-meter" data-tone={tone} title={`Risk index ${value} of 100`}>
+      <span className="risk-meter-track" aria-hidden="true">
+        <span className="risk-meter-fill" style={{ width: `${value === 0 ? 0 : Math.max(value, 3)}%` }} />
+      </span>
+      <span className="risk-meter-value font-mono-code tabular-nums">{value}</span>
+      <span className="sr-only">of 100</span>
+    </span>
+  );
+}
+
 export function DossierStamp({
   satisfiedCount,
   totalCriteriaCount,

@@ -10,14 +10,17 @@ import { GET as getEvents } from "@/app/api/v1/events/route";
 import { GET as getMeta } from "@/app/api/v1/meta/route";
 import { POST as postRole } from "@/app/api/v1/session/role/route";
 import { GET as getSession } from "@/app/api/v1/session/route";
+import { GET as getSnapshot } from "@/app/api/v1/snapshot/route";
 import {
   AuditLogListDataSchema,
   ClaimDetailDataSchema,
   ClaimListDataSchema,
+  EventsDataSchema,
   MetaDataSchema,
   PreviewDataSchema,
   ResetDataSchema,
   SessionSchema,
+  SnapshotDataSchema,
   SubmitClaimDataSchema,
   VerdictDataSchema,
   type ApiRole,
@@ -144,6 +147,7 @@ describe("GET /api/v1/meta", () => {
     expect(meta.engineVersion).toBe("claimsmart-rules-1.0.0");
     expect(meta.snapshotLabel).toContain("Simulated FHIR Sandbox");
     expect(meta.geminiConfigured).toBe(false);
+    expect(meta.geminiModels).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
     expect(meta.counts).toEqual({
       claims: 5,
       byTier: { FAST_TRACK: 2, TIER_1_CODER_WARNING: 0, TIER_2_AUDITOR_FLAG: 3 },
@@ -333,9 +337,11 @@ describe("POST /api/v1/claims/preview", () => {
 
   it("uses the Gemini structured extractor when requested and configured", async () => {
     process.env.GEMINI_API_KEY = "test-key";
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-      String(input).includes(":generateContent")
+      String(input).endsWith("/models/gemini-2.5-flash:generateContent")
         ? Response.json({
+            usageMetadata: { promptTokenCount: 210, candidatesTokenCount: 48 },
             candidates: [
               {
                 content: {
@@ -354,11 +360,9 @@ describe("POST /api/v1/claims/preview", () => {
               },
             ],
           })
-        : Response.json({
-            models: [{ name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] }],
-          })
+        : Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 })
     );
-    const { report, geminiModelUsed, fallbackReason } = await expectSuccess(
+    const { report, geminiModelUsed, fallbackReason, gemini } = await expectSuccess(
       await postPreview(
         apiRequest("/claims/preview", {
           method: "POST",
@@ -368,8 +372,15 @@ describe("POST /api/v1/claims/preview", () => {
       PreviewDataSchema
     );
     expect(report.clinicalSignals.extractionMode).toBe("gemini-structured");
-    expect(geminiModelUsed).toBe("gemini-flash-latest");
+    expect(geminiModelUsed).toBe("gemini-2.5-flash");
     expect(fallbackReason).toBeNull();
+    expect(gemini).toMatchObject({
+      status: "live",
+      model: "gemini-2.5-flash",
+      httpStatus: 200,
+      promptTokenCount: 210,
+      candidatesTokenCount: 48,
+    });
     expect(report.totalScore).toBe(84);
   });
 
@@ -581,65 +592,76 @@ describe("POST /api/v1/demo/reset", () => {
   });
 });
 
-describe("GET /api/v1/events (SSE)", () => {
-  async function readUntil(
-    reader: ReadableStreamDefaultReader<Uint8Array>,
-    needle: string,
-    buffer: { text: string }
-  ): Promise<void> {
-    const decoder = new TextDecoder();
-    const deadline = Date.now() + 5000;
-    while (!buffer.text.includes(needle)) {
-      if (Date.now() > deadline) throw new Error(`Timed out waiting for ${needle}`);
-      const { value, done } = await reader.read();
-      if (done) throw new Error(`Stream ended before ${needle}`);
-      buffer.text += decoder.decode(value, { stream: true });
-    }
+describe("GET /api/v1/events (short-lived JSON poll)", () => {
+  const EventsEnvelope = successEnvelope(EventsDataSchema);
+
+  async function poll(query = "") {
+    const response = await getEvents(apiRequest(`/events${query}`));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return EventsEnvelope.parse(await response.json()).data;
   }
 
-  it("broadcasts claim.submitted, claim.adjudicated, and demo.reset to a live subscriber", async () => {
-    const controller = new AbortController();
-    const response = await getEvents(apiRequest("/events", { signal: controller.signal }));
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
-    const body = response.body;
-    if (!body) throw new Error("SSE response has no body");
-    const reader = body.getReader();
-    const buffer = { text: "" };
-
-    await readUntil(reader, "retry: 1500", buffer);
-    expect(buffer.text).not.toContain("event:");
-
-    await submit("CLM-2026-0104", alignedBundle("CLM-2026-0104"));
-    await readUntil(reader, "event: claim.submitted", buffer);
-    await decide("CLM-2026-0109", "ADJUSTED_TO_BASE_DRG", "", "auditor");
-    await readUntil(reader, "event: claim.adjudicated", buffer);
-    await postReset();
-    await readUntil(reader, "event: demo.reset", buffer);
-
-    const dataLine = buffer.text.split("\n").find((l) => l.startsWith("data:") && l.includes("claim.submitted"));
-    expect(JSON.parse(dataLine?.slice(5) ?? "null")).toMatchObject({
-      type: "claim.submitted",
-      claimId: "CLM-2026-0104",
-    });
-
-    controller.abort();
-    await reader.cancel();
+  it("answers at once with a complete JSON body and leaves no timer or stream open", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    try {
+      const started = performance.now();
+      const response = await getEvents(apiRequest("/events"));
+      const text = await response.text();
+      const elapsed = performance.now() - started;
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).not.toMatch(/event-stream/);
+      expect(() => JSON.parse(text)).not.toThrow();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(elapsed).toBeLessThan(100);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("replays missed events after Last-Event-ID so a reconnecting tab catches up", async () => {
+  it("returns a baseline cursor without events, then exactly the events after ?since=", async () => {
+    const baseline = await poll();
+    expect(baseline.events).toEqual([]);
+
     await submit("CLM-2026-0104", alignedBundle("CLM-2026-0104"));
-    const controller = new AbortController();
-    const response = await getEvents(
-      apiRequest("/events", { signal: controller.signal, headers: { "Last-Event-ID": "0" } })
-    );
-    const body = response.body;
-    if (!body) throw new Error("SSE response has no body");
-    const reader = body.getReader();
-    const buffer = { text: "" };
-    await readUntil(reader, "event: claim.submitted", buffer);
-    expect(buffer.text).toContain("event: demo.reset");
-    controller.abort();
-    await reader.cancel();
+    await decide("CLM-2026-0109", "ADJUSTED_TO_BASE_DRG", "", "auditor");
+    await postReset();
+
+    const next = await poll(`?since=${baseline.cursor}`);
+    expect(next.events.map((e) => [e.type, e.claimId])).toEqual([
+      ["claim.submitted", "CLM-2026-0104"],
+      ["claim.adjudicated", "CLM-2026-0109"],
+      ["demo.reset", null],
+    ]);
+    expect(next.cursor).toBe(next.events.at(-1)?.id);
+    expect(next.events.every((e, i, all) => i === 0 || e.id > (all[i - 1]?.id ?? 0))).toBe(true);
+
+    expect((await poll(`?since=${next.cursor}`)).events).toEqual([]);
+  });
+
+  it("returns no events for a cursor from another instance that is ahead of this store", async () => {
+    const { cursor } = await poll();
+    const ahead = await poll(`?since=${cursor + 500}`);
+    expect(ahead).toMatchObject({ cursor, events: [] });
+  });
+
+  it("rejects a malformed cursor with 400 VALIDATION_ERROR", async () => {
+    await expectError(await getEvents(apiRequest("/events?since=abc")), 400, "VALIDATION_ERROR");
+    await expectError(await getEvents(apiRequest("/events?since=-1")), 400, "VALIDATION_ERROR");
+  });
+});
+
+describe("GET /api/v1/snapshot", () => {
+  it("returns items, metrics, and the log from one read, with metrics computed from those items", async () => {
+    await decide("CLM-2026-0109", "ADJUSTED_TO_BASE_DRG", "Overlap.", "auditor");
+    const data = await expectSuccess(await getSnapshot(), SnapshotDataSchema);
+    expect(data.items.map((i) => i.bundle.claim.claimId)).toEqual(Object.keys(GOLDEN_SCORES));
+    const pending = data.items.filter((i) => i.verdict === "PENDING_REVIEW").length;
+    expect(data.metrics.pendingReview).toBe(pending);
+    expect(data.metrics.total).toBe(data.items.length);
+    const payer = data.items.filter((i) => i.report.totalScore >= 60).length;
+    expect(data.metrics.byTier.TIER_2_AUDITOR_FLAG).toBe(payer);
+    expect(data.decisionLog[0]).toMatchObject({ claimId: "CLM-2026-0109", action: "ADJUDICATED" });
   });
 });

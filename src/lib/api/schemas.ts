@@ -243,6 +243,11 @@ export const ClarificationRequestSchema = z
   })
   .strict();
 
+/** `since` is the last event ID this tab has seen; omit it to get a baseline cursor. */
+export const EventsQuerySchema = z.object({
+  since: z.coerce.number().int().nonnegative().optional(),
+});
+
 export const AuditLogQuerySchema = z.object({
   claimId: z.string().trim().min(1).optional(),
   actorRole: LogActorRoleSchema.optional(),
@@ -252,11 +257,37 @@ export const AuditLogQuerySchema = z.object({
 // Response `data` payloads
 // ---------------------------------------------------------------------------
 
+const GeminiModelIdSchema = z.custom<`gemini-${string}`>(
+  (value) => typeof value === "string" && /^gemini-[a-z0-9.-]+$/.test(value)
+);
+
+/**
+ * What happened on the Gemini call behind a response, so the UI never presents a failed call
+ * as AI output. `live`: a model answered with schema-valid JSON. `fallback`: Gemini was called
+ * and failed (`reason` says why). `not_configured`: no `GEMINI_API_KEY`. `not_requested`: off.
+ */
+export const GeminiDiagnosticsSchema = z.object({
+  status: z.enum(["live", "fallback", "not_configured", "not_requested"]),
+  /** Model that answered (`live`) or the last model tried (`fallback`). */
+  model: GeminiModelIdSchema.nullable(),
+  /** `modelVersion` reported by the API, which can differ from `model` when Google reroutes an ID. */
+  servedBy: z.string().nullable(),
+  httpStatus: z.number().int().nullable(),
+  latencyMs: z.number().int().nonnegative(),
+  attempts: z.number().int().nonnegative(),
+  promptTokenCount: z.number().int().nonnegative().nullable(),
+  candidatesTokenCount: z.number().int().nonnegative().nullable(),
+  reason: z.string().nullable(),
+});
+export type GeminiDiagnostics = z.infer<typeof GeminiDiagnosticsSchema>;
+
 export const MetaDataSchema = z.object({
   engineVersion: z.string(),
   snapshotLabel: z.string(),
   seededAt: z.string().datetime(),
   geminiConfigured: z.boolean(),
+  /** Models the server tries in order (`GEMINI_MODEL` or the default, then the fallback). */
+  geminiModels: z.array(GeminiModelIdSchema),
   counts: z.object({
     claims: z.number().int().nonnegative(),
     byTier: TierCountsSchema,
@@ -283,13 +314,11 @@ export const PreviewDataSchema = z.object({
   geminiModelUsed: z.string().nullable().optional(),
   /** Why a requested Gemini extraction fell back to the lexicon. Never contains the API key. */
   fallbackReason: z.string().nullable().optional(),
+  gemini: GeminiDiagnosticsSchema,
 });
 
-/** Any Gemini model ID (`gemini-2.5-flash`, `gemini-flash-latest`, ...) or the deterministic template. */
-const GenerationModeSchema = z.union([
-  z.literal("deterministic-template"),
-  z.custom<`gemini-${string}`>((value) => typeof value === "string" && /^gemini-[a-z0-9.-]+$/.test(value)),
-]);
+/** Any Gemini model ID (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, ...) or the deterministic template. */
+const GenerationModeSchema = z.union([z.literal("deterministic-template"), GeminiModelIdSchema]);
 
 export const ClarificationDataSchema = z.object({
   draft: z.object({
@@ -300,6 +329,7 @@ export const ClarificationDataSchema = z.object({
     generationMode: GenerationModeSchema,
   }),
   geminiConfigured: z.boolean(),
+  gemini: GeminiDiagnosticsSchema,
 });
 
 export const SubmitClaimDataSchema = z.object({
@@ -336,3 +366,26 @@ export const ServerEventSchema = z.object({
   at: z.string().datetime(),
 });
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
+
+export const EventsDataSchema = z.object({
+  /** Highest event ID on the instance that answered (or the last one returned when truncated). */
+  cursor: z.number().int().nonnegative(),
+  events: z.array(ServerEventSchema),
+  polledAt: z.string().datetime(),
+});
+export type EventsData = z.infer<typeof EventsDataSchema>;
+
+/** `GET /api/v1/snapshot`: queue, metrics, and decision trail read by one instance in one request. */
+export const SnapshotDataSchema = z.object({
+  items: z.array(
+    z.object({
+      bundle: ClaimBundleSchema,
+      report: ExplainableAuditReportSchema,
+      verdict: VerdictStatusSchema,
+      verdictNote: z.string().nullable(),
+      updatedAt: z.string().datetime(),
+    })
+  ),
+  metrics: QueueMetricsSchema,
+  decisionLog: z.array(AuditDecisionLogEntrySchema),
+});

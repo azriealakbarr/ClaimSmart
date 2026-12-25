@@ -74,7 +74,7 @@
 | **Risk index (0 to 100)** | ClaimSmart's score for how urgently a claim needs human review. It is a sum of rule penalties, not a probability of fraud. |
 | **Fast-track / Coder hold / Payer review** | The three routes: `0-19` pays straight through, `20-59` goes back to the hospital coder, `60-100` goes to a payer reviewer. |
 | **Tier 1 / Tier 2** | Tier 1 is the hospital's own check before submitting. Tier 2 is the payer's review after submission. |
-| **SSE (Server-Sent Events)** | A one-way live feed from the server to the browser. It is how Tab B updated without a refresh. |
+| **Event polling** | Each open tab asks the server every few seconds (and whenever you return to it) whether anything changed, then refreshes. It is how Tab B updated without a reload. |
 | **403 Forbidden** | The server's answer when the current user is not allowed to perform an action. |
 | **TRL (Technology Readiness Level)** | A 1 to 9 scale of maturity, from idea (1) to proven in real operation (9). |
 

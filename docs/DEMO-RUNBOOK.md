@@ -96,7 +96,7 @@ npm start
 
 `NEXT_PUBLIC_DATA_MODE` is read at build time, so rebuild to switch modes. In `mock` mode:
 
-- State lives in `localStorage` under `claimsmart_sandbox_v3`. Tabs sync through the browser `storage` event instead of SSE. Open both tabs in the same browser profile.
+- State lives in `localStorage` under `claimsmart_sandbox_v3`. Tabs sync through the browser `storage` event instead of the event poll. Open both tabs in the same browser profile.
 - The role also lives in `localStorage` and survives reloads.
 - The top bar shows `Offline mock` instead of `Live`, and the result card says `Scored by the local engine` instead of `Scored by /api/v1`. Do not narrate "the server re-scored it" in this mode.
 - Any static host can serve this build; `npm start` is the simplest.
@@ -114,7 +114,7 @@ Rebuild without the variable (or with `NEXT_PUBLIC_DATA_MODE=api`) to return to 
 
 ## Test evidence boundaries
 
-- `npm test` runs 47 Vitest tests. `src/lib/data/__tests__/golden-demo.test.ts` runs the 10-step Golden Demo Script against both adapters; the `api` run calls the real route handlers, SQLite, and the SSE stream with two simulated tabs on one cookie jar. These tests prove the contract and the numbers above. They do not render the UI.
+- `npm test` runs 124 Vitest tests. `src/lib/data/__tests__/golden-demo.test.ts` runs the 10-step Golden Demo Script against both adapters; the `api` run calls the real route handlers, SQLite, and the event poll with two simulated tabs on one cookie jar. These tests prove the contract and the numbers above. They do not render the UI.
 - Browser behavior (live update timing, the 403 notice, the evidence graph, responsive layouts, contrast) was checked by hand and by throwaway Playwright scripts against the production build. Those results are recorded in `docs/04-TODO.md` (T13 to T18). Playwright is not a project dependency, so CI does not repeat them.
 - The screenshots in `docs/mockup/` come from the recorded run of this checklist at 1440 px with device scale factor 2.
 - Engine timing quoted in docs comes from one machine (Intel Xeon Platinum 8488C, Node 24): median 0.015 ms per golden claim in a 2,000-iteration loop, and a 3.4 ms median `POST /api/v1/claims/preview` round trip on loopback. These are not throughput or production latency figures.

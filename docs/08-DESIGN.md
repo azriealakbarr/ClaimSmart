@@ -48,8 +48,7 @@ Both themes are first-class (`R-21`, `R-34`) with a persistent keyboard-accessib
 
 All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking `<link>` stylesheets:
 
-1. **`Newsreader` (`--font-serif`):** Used exclusivamente for editorial display headlines on `/` and formal dossier titles.
-   - *Reason:* Evokes medical journal and regulatory adjudication authority, setting ClaimSmart apart from generic tech-startup sans-serif templates.
+1. **Display (T22):** headlines on `/` and dossier titles use `Plus Jakarta Sans` 700 with tight tracking (`.display-editorial`, `.font-display`). Newsreader was removed in T22 at the user's request for a cleaner sans hierarchy.
 2. **`Plus Jakarta Sans` (`--font-sans`):** Primary UI body, form labels, tables, and large Risk Score numerals (`font-variant-numeric: tabular-nums`).
    - *Reason:* High x-height legibility for dense clinical descriptions and aligned tabular tariff/vital comparisons.
 3. **`IBM Plex Mono` (`--font-mono`):** Restricted strictly to `12px-13px` structured codes (`ICD-10` codes, claim IDs, FHIR resource paths, `sha256:` tokens, and raw FHIR JSON).
@@ -65,7 +64,8 @@ All fonts are self-hosted via `next/font/google` (`R-40`), never render-blocking
 
 ## 4. One-Line Decision Ledger & Purpose-Gate Reasons (`R-31`)
 
-- **Why no gradients, glows, glassmorphism, or background grids?** Clinical coders and insurance auditors read dense text and numeric evidence; flat paper-and-ink contrast maximizes scan speed (`R-01`, `R-07`, `R-10`, `R-13`).
+- **Gradients (T22 exception):** only two, both requested by the user: a faint clinical-teal radial ambience behind the landing hero (`.hero-ambient`, `--ambient-teal`) and the AI loading shimmer (`.ai-shimmer`). No glows, glassmorphism, or background grids anywhere.
+- **Why otherwise no gradients, glows, glassmorphism, or background grids?** Clinical coders and insurance auditors read dense text and numeric evidence; flat paper-and-ink contrast maximizes scan speed (`R-01`, `R-07`, `R-10`, `R-13`).
 - **Why selective elevation shadow (`0 12px 32px -12px rgba(15, 20, 24, 0.14)`) only on modals and the Hero Dossier Sheet?** Marks true z-axis overlay hierarchy without making workspace panels float (`R-12`).
 - **Why custom geometric FHIR cross-check mark SVG?** User-approved geometric emblem combining a medical cross and an audit checkmark at `24x24` viewBox (`R-23`).
 - **Why domain-specific icons (`FileCheck2`, `Stethoscope`, `Pill`, `GitCompareArrows`, `ShieldCheck`, `AlertTriangle`, `OctagonAlert`, `CheckCircle2`, `RotateCcw`, `Sun`, `Moon`)?** Every glyph maps 1:1 to a concrete clinical, pharmacy, or audit status; zero sparkles, stars, wands, lightning bolts, or robots (`R-04`). Shell-only additions (T13): `PanelLeftClose`/`PanelLeftOpen` (sidebar toggle), `Menu`/`X` (drawer), `House` (Overview), `FileCode2` (FHIR Inspector), `Building2` (facility context), `ChevronDown`/`Check` (role switcher), `LockKeyhole` (role-restricted action).
@@ -139,3 +139,12 @@ No animation library. Three primitives in `src/components/landing/`:
 - **Landing header** (`landing-header.tsx`): 4 anchors (`Overview`, `Walkthrough`, `Comparison`, `References`) inline at `>= 1024px`, a 4-column 44px row below; active anchor from an `IntersectionObserver` (`aria-current="location"`); a 2px `--accent-primary` hairline scaled by `--scroll-progress`.
 
 Walkthrough data is never typed by hand: every value in the specimen card (token, checklist, overlap dates, DUR results, sub-scores, tiers) comes from `auditClaimBundle()` on the golden fixtures and `RISK_TIERS`.
+
+## 9. T22 Surface Polish
+
+- **Canvas and cards:** light canvas `#F8FAFC`, subtle well `#F1F5F9`, text `#0F172A` / muted `#475569`, hairlines `rgb(226 232 240 / 0.8)`. `.ws-sheet` now carries a hairline border and `--shadow-card` (soft ambient `shadow-sm`). `--border-strong` is unchanged (>= 3:1 on the new canvas).
+- **Tier tones:** Rose for Payer review 60-100 (`#9F1239` on `#FFE4E6`), Amber for Coder hold 20-59 (`#92400E` on `#FEF3C7`), Emerald for Fast-track 0-19 (`#065F46` on `#D1FAE5`), each >= 6.9:1. Solid tones (`--tier-*-solid`) fill the risk meter and filter dots only, never text.
+- **Triage queue:** segmented filter bars (`.seg`, active segment lifts onto white with an inset `--border-strong` ring), faceted pill counts, compact risk meter (`RiskMeter`), selected-row 3px accent bar, hover inset bar (rows lift into cards below 768px), resolved-row flash and confirmation toast, empty state `All claims in this view have been resolved` with `Show resolved` / `All statuses`.
+- **AI status (`GeminiStatus`):** `Gemini Live · model · ms` (emerald), `Gemini analyzing` (accent, pulsing dot, shimmer on the affected field), `Gemini fallback · HTTP status · model` (amber, reason in the tooltip and screen-reader text), `Gemini ready`, `Lexicon only`.
+- **Landing:** sans display headline, hero ambience, and a 4-step triage pipeline preview (Ingest, Risk score, Tier routing, Human decision) computed from `auditClaimBundle()` on CLM-2026-0104. The step is labelled `Risk score`, not `AI risk score`: the score is the deterministic rules engine; Gemini only extracts narrative signals.
+- **Mono:** IBM Plex Mono stays limited to claim IDs, ICD-10 codes, FHIR references, currency in tables, and scores.

@@ -5,8 +5,9 @@ import type { SyncStatus } from "@/lib/data/types";
 import { useSandbox } from "@/lib/demo/store";
 
 const SYNC_COPY: Record<SyncStatus, { label: string; title: string }> = {
-  live: { label: "Live", title: "Connected to /api/v1/events. Other tabs update this view." },
-  connecting: { label: "Connecting", title: "Opening /api/v1/events. Data refreshes once connected." },
+  live: { label: "Live", title: "Polling /api/v1/events every 4 s. Changes from other tabs refresh this view." },
+  connecting: { label: "Connecting", title: "Waiting for /api/v1/events. Data refreshes once it answers." },
+  paused: { label: "Paused", title: "Tab hidden, polling paused. Returning to the tab refreshes the view." },
   local: { label: "Offline mock", title: "NEXT_PUBLIC_DATA_MODE=mock. Tabs in this browser sync over localStorage." },
 };
 

@@ -17,10 +17,12 @@ import {
 } from "@/lib/demo/scenarios";
 import { auditClaimBundle } from "@/lib/engine/audit-claim";
 import { draftClarificationTemplate } from "@/lib/engine/clinical-clarification";
+import { geminiNotCalled } from "@/lib/engine/gemini-client";
 import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
 
 const STATE_KEY = "claimsmart_sandbox_v3";
 const ROLE_KEY = "claimsmart_operator_role";
+const MOCK_GEMINI_REASON = "Mock mode runs offline; Gemini needs api mode";
 
 /** Key-value store behind the mock adapter. `subscribe` fires when another tab writes. */
 interface MockStorage {
@@ -197,19 +199,19 @@ export function createMockAdapter(storage: MockStorage = createBrowserStorage())
         report: auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER),
         geminiModelUsed: null,
         fallbackReason: null,
+        gemini: geminiNotCalled("not_configured", MOCK_GEMINI_REASON),
       };
     },
 
     async loadGeminiStatus() {
-      return false;
+      return { configured: false, models: [] };
     },
 
     async draftClarification(bundle, audience) {
-      return draftClarificationTemplate(
-        bundle,
-        auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER),
-        audience
-      );
+      return {
+        draft: draftClarificationTemplate(bundle, auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER), audience),
+        gemini: geminiNotCalled("not_configured", MOCK_GEMINI_REASON),
+      };
     },
 
     async submitClaim(bundle, coderNote) {

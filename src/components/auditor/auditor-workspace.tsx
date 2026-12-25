@@ -2,48 +2,60 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
   FilterX,
   GitCompareArrows,
+  ListChecks,
   Loader2,
   Pill,
   Search,
   Stethoscope,
 } from "lucide-react";
 import { EvidenceGraph } from "@/components/auditor/evidence-graph";
+import { GeminiStatus } from "@/components/ui/gemini-status";
 import { PermissionNotice } from "@/components/ui/permission-notice";
-import { DossierStamp, RiskTierBadge } from "@/components/ui/risk-badge";
-import type { VerdictStatus } from "@/lib/api/schemas";
+import { DossierStamp, RiskMeter, RiskTierBadge } from "@/components/ui/risk-badge";
 import { VERDICT_LABELS } from "@/lib/data/queue-metrics";
+import {
+  ALL_CLAIMS_VIEW,
+  computeTriageCounts,
+  deriveClaims,
+  filterClaims,
+  pickActiveClaimId,
+  STATUS_COUNT_KEY,
+  TIER_COUNT_KEY,
+  type StatusFilter,
+  TRIAGE_TIER_BY_CODE,
+  type TierFilter,
+} from "@/lib/data/triage-selectors";
 import { errorMessage, isForbidden, type AdjudicationVerdict } from "@/lib/data/types";
 import { OPERATORS } from "@/lib/demo/operators";
 import { useSandbox } from "@/lib/demo/store";
 import type { ClarificationDraft } from "@/lib/engine/clinical-clarification";
 import { DUR_CATEGORY_LABELS } from "@/lib/engine/dur-engine";
-import { RISK_TIERS, type RiskTierCode } from "@/lib/engine/risk-tiers";
+import { RISK_TIERS, type RiskTierMeta } from "@/lib/engine/risk-tiers";
 import { workspaceTitle } from "@/lib/nav";
 
-type QueueFilter = "ALL" | RiskTierCode;
+/** Highest risk first, labels from `RISK_TIERS` (`Payer review 60-100`, ...). */
+const TIER_OPTIONS: readonly { id: TierFilter; label: string; tone?: RiskTierMeta["tone"] }[] = [
+  { id: "all", label: "All tiers" },
+  ...[...RISK_TIERS].reverse().map((tier) => ({
+    id: TRIAGE_TIER_BY_CODE[tier.code],
+    label: `${tier.shortLabel} ${tier.rangeLabel}`,
+    tone: tier.tone,
+  })),
+];
 
 /** Workflow status, independent of the risk tier: only `PENDING_REVIEW` still needs a payer decision. */
-type StatusFilter = "ALL" | "NEEDS_DECISION" | "RESOLVED";
-
-const STATUS_FILTERS: readonly StatusFilter[] = ["ALL", "NEEDS_DECISION", "RESOLVED"];
-
-const STATUS_FILTER_LABELS: Record<StatusFilter, string> = {
-  ALL: "All statuses",
-  NEEDS_DECISION: "Needs decision",
-  RESOLVED: "Resolved",
-};
-
-function matchesStatus(verdict: VerdictStatus, filter: StatusFilter): boolean {
-  if (filter === "ALL") return true;
-  return filter === "NEEDS_DECISION" ? verdict === "PENDING_REVIEW" : verdict !== "PENDING_REVIEW";
-}
+const STATUS_OPTIONS: readonly { id: StatusFilter; label: string }[] = [
+  { id: "all", label: "All statuses" },
+  { id: "needs_decision", label: "Needs decision" },
+  { id: "resolved", label: "Resolved" },
+];
 
 const CONFLICT_LABELS = {
   NONE: "None",
@@ -94,8 +106,8 @@ export function AuditorWorkspace() {
     exportAuditCsv,
     draftClarification,
   } = useSandbox();
-  const [filter, setFilter] = useState<QueueFilter>("ALL");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [tierFilter, setTierFilter] = useState<TierFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedClaimId, setSelectedClaimId] = useState<string>(
     () => searchParams.get("claim") ?? "CLM-2026-0109"
@@ -103,6 +115,7 @@ export function AuditorWorkspace() {
   const [verdictChoice, setVerdictChoice] = useState<AdjudicationVerdict>("ADJUSTED_TO_BASE_DRG");
   const [auditorNote, setAuditorNote] = useState<string>("");
   const [verdictFeedback, setVerdictFeedback] = useState<string | null>(null);
+  const [resolvedFlash, setResolvedFlash] = useState<string | null>(null);
   const [verdictPending, setVerdictPending] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState<{ action: "verdict" | "export"; message: string } | null>(
@@ -115,43 +128,48 @@ export function AuditorWorkspace() {
   } | null>(null);
   const [rationalePending, setRationalePending] = useState<boolean>(false);
 
-  const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
-      if (filter !== "ALL" && item.report.tier.code !== filter) return false;
-      if (!matchesStatus(item.verdict, statusFilter)) return false;
-      if (!q) return true;
-      return (
-        item.bundle.claim.claimId.toLowerCase().includes(q) ||
-        item.bundle.encounter.facilityName.toLowerCase().includes(q) ||
-        item.bundle.conditions.some(
-          (c) => c.icd10Code.toLowerCase().includes(q) || c.display.toLowerCase().includes(q)
-        )
-      );
-    });
-  }, [items, filter, statusFilter, searchQuery]);
+  // One derived array feeds the pills, the rows, the header, the KPI strip, and the selection.
+  const view = useMemo(
+    () => ({ tier: tierFilter, status: statusFilter, query: searchQuery }),
+    [tierFilter, statusFilter, searchQuery]
+  );
+  const claims = useMemo(() => deriveClaims(items), [items]);
+  const rows = useMemo(() => filterClaims(claims, view), [claims, view]);
+  const counts = useMemo(() => computeTriageCounts(claims, view), [claims, view]);
+  const totals = useMemo(() => computeTriageCounts(claims, ALL_CLAIMS_VIEW), [claims]);
+  const activeId = useMemo(
+    () =>
+      pickActiveClaimId(
+        claims.map((c) => c.claimId),
+        rows.map((c) => c.claimId),
+        selectedClaimId
+      ),
+    [claims, rows, selectedClaimId]
+  );
+  const activeClaim = rows.find((c) => c.claimId === activeId) ?? null;
+  const activeItem = activeClaim?.item ?? null;
 
-  const activeItem = useMemo(() => {
-    return (
-      filteredItems.find((i) => i.bundle.claim.claimId === selectedClaimId) ??
-      filteredItems[0] ??
-      null
-    );
-  }, [filteredItems, selectedClaimId]);
+  // When a decision moves the active claim out of the view, the next row becomes the selection.
+  useEffect(() => {
+    if (activeId !== null && activeId !== selectedClaimId) setSelectedClaimId(activeId);
+  }, [activeId, selectedClaimId]);
 
-  const queueTotal = metrics?.total ?? items.length;
-  const tierCount = (code: RiskTierCode) => metrics?.byTier[code] ?? 0;
-  const fastTrackCount = tierCount("FAST_TRACK");
-  const payerReviewCount = tierCount("TIER_2_AUDITOR_FLAG");
+  useEffect(() => {
+    if (!resolvedFlash) return;
+    const timer = setTimeout(() => setResolvedFlash(null), 2400);
+    return () => clearTimeout(timer);
+  }, [resolvedFlash]);
+
   const highRiskTier = RISK_TIERS.find((tier) => tier.code === "TIER_2_AUDITOR_FLAG");
-  const needsDecisionCount = metrics?.pendingReview ?? items.filter((i) => i.verdict === "PENDING_REVIEW").length;
-  const statusCount: Record<StatusFilter, number> = {
-    ALL: queueTotal,
-    NEEDS_DECISION: needsDecisionCount,
-    RESOLVED: queueTotal - needsDecisionCount,
-  };
   const totalVarianceAtRisk = metrics?.totalTariffVarianceUsd ?? 0;
   const isPayer = activeRole === "PA";
+  const allResolvedView = rows.length === 0 && statusFilter === "needs_decision" && counts.resolved > 0;
+
+  const clearFilters = () => {
+    setTierFilter("all");
+    setStatusFilter("all");
+    setSearchQuery("");
+  };
 
   const handleSelectClaim = (claimId: string) => {
     setSelectedClaimId(claimId);
@@ -171,7 +189,8 @@ export function AuditorWorkspace() {
     setForbidden(null);
     try {
       await recordAuditorVerdict(claimId, verdictChoice, auditorNote);
-      setVerdictFeedback(`${claimId} · ${VERDICT_LABELS[verdictChoice]} · logged.`);
+      setVerdictFeedback(`${claimId} · ${VERDICT_LABELS[verdictChoice]} · logged. Status: Resolved.`);
+      setResolvedFlash(claimId);
       setAuditorNote("");
       setTimeout(() => setVerdictFeedback(null), 3500);
     } catch (error) {
@@ -188,7 +207,7 @@ export function AuditorWorkspace() {
     setRationalePending(true);
     setActionError(null);
     try {
-      const draft = await draftClarification(activeItem.bundle, "payer_determination", true);
+      const { draft } = await draftClarification(activeItem.bundle, "payer_determination", true);
       setAuditorNote(draft.memo);
       setRationaleDraft({ claimId, generationMode: draft.generationMode });
     } catch (error) {
@@ -230,7 +249,7 @@ export function AuditorWorkspace() {
   const decisionEffect = (status: AdjudicationVerdict) => {
     if (!activeItem) return "";
     const { claim: billed } = activeItem.bundle;
-    const score = activeItem.report.totalScore;
+    const score = activeClaim?.effectiveScore ?? activeItem.report.totalScore;
     if (status === "ADJUSTED_TO_BASE_DRG") {
       return `Lowers the tariff from ${usd(billed.claimedTariffUsd)} to base ${billed.baseDrgCode} (${usd(billed.baseTariffUsd)}), sets status to ${VERDICT_LABELS[status]}, and re-scores the risk on the adjusted claim.`;
     }
@@ -248,22 +267,22 @@ export function AuditorWorkspace() {
       <dl aria-label="Queue metrics" className="ws-sheet ws-stats" data-count="5">
         <div className="ws-stat">
           <dt>Claims in queue</dt>
-          <dd>{queueTotal}</dd>
+          <dd>{totals.allTiers}</dd>
         </div>
         <div className="ws-stat">
           <dt>Fast-track</dt>
           <dd style={{ color: "var(--tier-fast-fg)" }}>
-            {fastTrackCount} / {queueTotal}
+            {totals.fastTrack} / {totals.allTiers}
           </dd>
         </div>
         <div className="ws-stat">
           <dt>Needs decision</dt>
-          <dd>{needsDecisionCount}</dd>
+          <dd>{totals.needsDecision}</dd>
           <span className="ws-stat-note">Workflow status Pended</span>
         </div>
         <div className="ws-stat">
           <dt>High-risk tier</dt>
-          <dd style={{ color: "var(--tier-crit-fg)" }}>{payerReviewCount}</dd>
+          <dd style={{ color: "var(--tier-crit-fg)" }}>{totals.payerReview}</dd>
           <span className="ws-stat-note">
             Risk score {highRiskTier ? `${highRiskTier.shortLabel} ${highRiskTier.rangeLabel}` : ""}
           </span>
@@ -278,126 +297,100 @@ export function AuditorWorkspace() {
         <div className="ws-sheet-head">
           <div className="ws-sheet-title">
             <h2 id="queue-heading">Triage queue</h2>
-            <span className="ws-resource tabular-nums">
-              {filteredItems.length} of {queueTotal} · Claim
+            <span className="ws-resource tabular-nums" aria-live="polite">
+              {rows.length} of {claims.length} · Claim
             </span>
           </div>
         </div>
 
-        <div className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by risk tier">
-              {(
-                [
-                  { id: "ALL", label: "All tiers", count: queueTotal },
-                  ...[...RISK_TIERS].reverse().map((tier) => ({
-                    id: tier.code,
-                    label: `${tier.shortLabel} ${tier.rangeLabel}`,
-                    count: tierCount(tier.code),
-                  })),
-                ] satisfies { id: QueueFilter; label: string; count: number }[]
-              ).map((tab) => {
-                const active = filter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilter(tab.id)}
-                    className="dossier-transition inline-flex min-h-[44px] items-center gap-2 border px-3 py-1.5 text-xs font-bold lg:min-h-[40px]"
-                    style={{
-                      borderRadius: "var(--radius-sm)",
-                      backgroundColor: active ? "var(--accent-soft)" : "var(--bg-surface)",
-                      borderColor: active ? "var(--accent-primary)" : "var(--border-strong)",
-                      color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
-                    }}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className="tabular-nums font-mono-code"
-                      style={{ color: active ? "inherit" : "var(--text-muted)" }}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
+        <div className="triage-toolbar">
+          <div className="triage-filters">
+            <div className="seg" role="group" aria-label="Filter by risk tier">
+              {TIER_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="seg-option"
+                  aria-pressed={tierFilter === option.id}
+                  onClick={() => setTierFilter(option.id)}
+                >
+                  {option.tone ? <span className="seg-dot" data-tone={option.tone} aria-hidden="true" /> : null}
+                  <span>{option.label}</span>
+                  <span className="seg-count tabular-nums">{counts[TIER_COUNT_KEY[option.id]]}</span>
+                </button>
+              ))}
             </div>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by workflow status">
-              {STATUS_FILTERS.map((id) => {
-                const active = statusFilter === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setStatusFilter(id)}
-                    className="dossier-transition inline-flex min-h-[44px] items-center gap-2 border px-3 py-1.5 text-xs font-bold lg:min-h-[40px]"
-                    style={{
-                      borderRadius: "var(--radius-sm)",
-                      backgroundColor: active ? "var(--accent-soft)" : "var(--bg-surface)",
-                      borderColor: active ? "var(--accent-primary)" : "var(--border-strong)",
-                      color: active ? "var(--accent-on-soft)" : "var(--text-primary)",
-                    }}
-                  >
-                    <span>{STATUS_FILTER_LABELS[id]}</span>
-                    <span
-                      className="tabular-nums font-mono-code"
-                      style={{ color: active ? "inherit" : "var(--text-muted)" }}
-                    >
-                      {statusCount[id]}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="seg" role="group" aria-label="Filter by workflow status">
+              {STATUS_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="seg-option"
+                  aria-pressed={statusFilter === option.id}
+                  onClick={() => setStatusFilter(option.id)}
+                >
+                  <span>{option.label}</span>
+                  <span className="seg-count tabular-nums">{counts[STATUS_COUNT_KEY[option.id]]}</span>
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="relative md:w-72">
+          <div className="triage-search">
             <label htmlFor="auditor-search" className="sr-only">
               Search claims by ID, facility, or ICD-10 code
             </label>
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-              style={{ color: "var(--text-muted)" }}
-              aria-hidden="true"
-            />
+            <Search className="triage-search-icon" aria-hidden="true" />
             <input
               id="auditor-search"
               type="search"
               placeholder="Claim ID, facility, or ICD-10"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="min-h-[44px] w-full border py-1.5 pl-9 pr-3 text-xs font-medium lg:min-h-[40px]"
-              style={fieldStyle}
+              className="triage-search-input"
             />
           </div>
         </div>
 
-        {filteredItems.length === 0 ? (
-          <div className="ws-empty flex flex-col items-center gap-3">
-            <FilterX className="h-8 w-8" aria-hidden="true" />
-            <div className="space-y-1">
-              <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
-                No claims match
-              </h3>
-              <p className="text-xs">Nothing matches this tier, status, and search.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setFilter("ALL");
-                setStatusFilter("ALL");
-                setSearchQuery("");
-              }}
-              className="dossier-transition min-h-[44px] border px-4 py-1.5 text-xs font-bold"
-              style={softButtonStyle}
-            >
-              Clear filters
-            </button>
+        {rows.length === 0 ? (
+          <div className="ws-empty triage-empty" role="status">
+            {allResolvedView ? (
+              <>
+                <ListChecks className="h-8 w-8" aria-hidden="true" style={{ color: "var(--tier-fast-fg)" }} />
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                    All claims in this view have been resolved
+                  </h3>
+                  <p className="text-xs">
+                    {counts.resolved} resolved {counts.resolved === 1 ? "claim" : "claims"} match this tier and search.
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button type="button" onClick={() => setStatusFilter("resolved")} className="soft-button">
+                    Show resolved ({counts.resolved})
+                  </button>
+                  <button type="button" onClick={() => setStatusFilter("all")} className="ghost-button">
+                    All statuses ({counts.allStatuses})
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <FilterX className="h-8 w-8" aria-hidden="true" />
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+                    No claims match
+                  </h3>
+                  <p className="text-xs">Nothing matches this tier, status, and search.</p>
+                </div>
+                <button type="button" onClick={clearFilters} className="soft-button">
+                  Clear filters
+                </button>
+              </>
+            )}
           </div>
         ) : (
-          <table className="data-table">
+          <table className="data-table triage-table">
             <caption className="sr-only">Claims awaiting adjudication. Select a claim to open its dossier.</caption>
             <thead>
               <tr>
@@ -413,14 +406,15 @@ export function AuditorWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map((item) => {
-                const id = item.bundle.claim.claimId;
-                const selected = activeItem?.bundle.claim.claimId === id;
+              {rows.map((row) => {
+                const { item, claimId: id } = row;
+                const selected = activeId === id;
                 return (
                   <tr
                     key={id}
                     data-clickable="true"
                     data-selected={selected}
+                    data-flash={resolvedFlash === id ? "resolved" : undefined}
                     onClick={() => handleSelectClaim(id)}
                   >
                     <th scope="row" className="cell-primary">
@@ -431,7 +425,7 @@ export function AuditorWorkspace() {
                           e.stopPropagation();
                           handleSelectClaim(id);
                         }}
-                        className="row-select"
+                        className="row-select font-mono-code"
                       >
                         {id}
                       </button>
@@ -440,17 +434,27 @@ export function AuditorWorkspace() {
                     <td data-label="ICD-10" className="font-mono-code text-xs">
                       {item.bundle.conditions.map((c) => c.icd10Code).join(" + ")}
                     </td>
-                    <td data-label="Admitted" className="font-mono-code tabular-nums text-xs">
+                    <td data-label="Admitted" className="tabular-nums text-xs">
                       {item.bundle.encounter.period.start}
                     </td>
-                    <td data-label="Billed" className="numeric font-bold">
+                    <td data-label="Billed" className="numeric font-mono-code font-semibold">
                       {usd(item.bundle.claim.claimedTariffUsd)}
                     </td>
                     <td data-label="Risk">
-                      <RiskTierBadge tier={item.report.tier} score={item.report.totalScore} />
+                      <span className="risk-cell">
+                        <RiskTierBadge tier={row.tierMeta} />
+                        <RiskMeter score={row.effectiveScore} tone={row.tierMeta.tone} />
+                      </span>
                     </td>
-                    <td data-label="Status" className="text-xs font-semibold">
-                      {VERDICT_LABELS[item.verdict]}
+                    <td data-label="Status">
+                      <span className="status-chip" data-status={row.effectiveStatus}>
+                        {row.effectiveStatus === "resolved" ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <span className="status-chip-dot" aria-hidden="true" />
+                        )}
+                        {VERDICT_LABELS[item.verdict]}
+                      </span>
                     </td>
                   </tr>
                 );
@@ -490,7 +494,7 @@ export function AuditorWorkspace() {
         </div>
       ) : null}
 
-      {activeItem && report && claim ? (
+      {activeClaim && activeItem && report && claim ? (
         <>
           <div id="claim-dossier" className="grid scroll-mt-24 grid-cols-1 items-start gap-6 lg:grid-cols-12">
             <section aria-labelledby="dossier-detail-heading" className="ws-sheet space-y-6 lg:col-span-8">
@@ -500,7 +504,7 @@ export function AuditorWorkspace() {
                     {claim.claimId} · {activeItem.bundle.encounter.facilityName} ·{" "}
                     {activeItem.bundle.encounter.attendingClinician}
                   </p>
-                  <h2 id="dossier-detail-heading" className="font-serif-editorial mt-0.5 text-xl font-semibold">
+                  <h2 id="dossier-detail-heading" className="font-display mt-0.5 text-xl font-semibold">
                     {claim.drgTitle}
                   </h2>
                   <p className="font-mono-code mt-1 break-all text-xs" style={{ color: "var(--text-muted)" }}>
@@ -702,17 +706,17 @@ export function AuditorWorkspace() {
                     <h2 id="focal-verdict-heading" className="mt-1 text-base font-bold">
                       {VERDICT_LABELS[activeItem.verdict]}
                     </h2>
-                    <p className="focal-muted mt-0.5 text-xs">{report.tier.gatekeeperAction}</p>
+                    <p className="focal-muted mt-0.5 text-xs">{activeClaim.tierMeta.gatekeeperAction}</p>
                   </div>
                   <div className="text-right">
-                    <span className="focal-score block" data-tone={report.tier.tone}>
-                      {report.totalScore}
+                    <span className="focal-score block" data-tone={activeClaim.tierMeta.tone}>
+                      {activeClaim.effectiveScore}
                     </span>
                     <span className="focal-eyebrow whitespace-nowrap">/ 100 RISK</span>
                   </div>
                 </div>
                 <div className="mt-3">
-                  <RiskTierBadge tier={report.tier} />
+                  <RiskTierBadge tier={activeClaim.tierMeta} />
                 </div>
                 <dl className="focal-grid">
                   <div>
@@ -795,15 +799,22 @@ export function AuditorWorkspace() {
                       </button>
                     </span>
                   </div>
-                  <textarea
-                    id="auditor-note-input"
-                    rows={4}
-                    maxLength={500}
-                    value={auditorNote}
-                    onChange={(e) => setAuditorNote(e.target.value)}
-                    className="w-full border px-3 py-2 text-xs leading-relaxed"
-                    style={fieldStyle}
-                  />
+                  <div className="ai-field" data-pending={rationalePending}>
+                    <textarea
+                      id="auditor-note-input"
+                      rows={4}
+                      maxLength={500}
+                      value={auditorNote}
+                      aria-busy={rationalePending}
+                      onChange={(e) => setAuditorNote(e.target.value)}
+                      className="w-full border px-3 py-2 text-xs leading-relaxed"
+                      style={fieldStyle}
+                    />
+                    {rationalePending ? <span className="ai-shimmer" aria-hidden="true" /> : null}
+                  </div>
+                  <div className="mt-1.5">
+                    <GeminiStatus />
+                  </div>
                 </div>
                 {forbidden?.action === "verdict" ? (
                   <PermissionNotice

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
-import { generateGeminiJson, readGeminiApiKey, type GeminiModelId } from "@/lib/engine/gemini-client";
+import type { GeminiDiagnostics } from "@/lib/api/schemas";
+import {
+  geminiNotCalled,
+  generateGeminiJson,
+  readGeminiApiKey,
+  type GeminiModelId,
+} from "@/lib/engine/gemini-client";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
 export type ClarificationAudience = "physician_query" | "payer_determination";
@@ -230,17 +236,21 @@ function geminiPrompt(
 /**
  * Drafts a physician query or payer rationale from an engine report. Gemini only rewords
  * the deterministic findings; scores and refs always come from `auditClaimBundle()`.
- * Falls back to the template when Gemini is off, unset, unreachable, or off-schema.
+ * Falls back to the template when Gemini is off, unset, unreachable, or off-schema, and
+ * returns the call diagnostics either way.
  */
 export async function draftClarification(
   bundle: ClaimBundle,
   report: ExplainableAuditReport,
   audience: ClarificationAudience,
   useGemini: boolean
-): Promise<ClarificationDraft> {
+): Promise<{ draft: ClarificationDraft; gemini: GeminiDiagnostics }> {
   const template = draftClarificationTemplate(bundle, report, audience);
+  if (!useGemini) return { draft: template, gemini: geminiNotCalled("not_requested", null) };
   const apiKey = readGeminiApiKey();
-  if (!useGemini || !apiKey) return template;
+  if (!apiKey) {
+    return { draft: template, gemini: geminiNotCalled("not_configured", "GEMINI_API_KEY is not set") };
+  }
 
   const outcome = await generateGeminiJson(
     apiKey,
@@ -248,11 +258,14 @@ export async function draftClarification(
     DRAFT_RESPONSE_SCHEMA,
     GeminiDraftSchema
   );
-  if (!outcome.ok) return template;
+  if (!outcome.ok) return { draft: template, gemini: outcome.diagnostics };
   return {
-    ...template,
-    subject: clamp(outcome.json.subject, SUBJECT_MAX_CHARS),
-    memo: clamp(outcome.json.memo, MEMO_MAX_CHARS),
-    generationMode: outcome.model,
+    draft: {
+      ...template,
+      subject: clamp(outcome.json.subject, SUBJECT_MAX_CHARS),
+      memo: clamp(outcome.json.memo, MEMO_MAX_CHARS),
+      generationMode: outcome.model,
+    },
+    gemini: outcome.diagnostics,
   };
 }

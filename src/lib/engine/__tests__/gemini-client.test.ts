@@ -1,9 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { generateGeminiJson, resolveAvailableGeminiModels } from "@/lib/engine/gemini-client";
+import {
+  DEFAULT_GEMINI_MODEL,
+  FALLBACK_GEMINI_MODEL,
+  generateGeminiJson,
+  resolveGeminiModelChain,
+  type GeminiCallLog,
+} from "@/lib/engine/gemini-client";
 
-const LIST_URL = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
-
+const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const AnswerSchema = z.object({ answer: z.string() });
 const RESPONSE_SCHEMA = { type: "OBJECT", properties: { answer: { type: "STRING" } }, required: ["answer"] };
 
@@ -19,229 +24,271 @@ interface Call {
   url: string;
   model: string | null;
   apiKeyHeader: string | null;
-  body: z.infer<typeof GenerateBodySchema> | null;
+  body: z.infer<typeof GenerateBodySchema>;
+  at: number;
 }
 
-let keyCounter = 0;
-/** The discovery cache is keyed by API key, so each test gets a fresh one. */
-function freshKey(): string {
-  keyCounter += 1;
-  return `unit-key-${keyCounter}`;
-}
+type Reply = Response | "timeout" | "network";
 
-function listModels(names: { name: string; methods?: string[] }[]): Response {
+function answer(text: string, usage = { promptTokenCount: 120, candidatesTokenCount: 34 }, modelVersion?: string) {
   return Response.json({
-    models: names.map(({ name, methods = ["generateContent", "countTokens"] }) => ({
-      name: `models/${name}`,
-      supportedGenerationMethods: methods,
-    })),
+    candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }],
+    usageMetadata: usage,
+    ...(modelVersion ? { modelVersion } : {}),
   });
 }
 
-function answer(text: string): Response {
-  return Response.json({ candidates: [{ content: { parts: [{ text }] } }] });
+function googleError(code: number, status: string, retryDelay?: string): Response {
+  const details = retryDelay ? [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay }] : [];
+  return Response.json({ error: { code, status, message: "details", details } }, { status: code });
 }
 
-function googleError(code: number, status: string): Response {
-  return Response.json({ error: { code, status, message: "details" } }, { status: code });
-}
-
-/** Fake Generative Language API: `list` answers ListModels, `generate` answers each generateContent call. */
-function fakeGemini(list: () => Response, generate: (model: string, call: Call) => Response): Call[] {
+/**
+ * Fake Gemini API plus a virtual clock: `sleep` and each call advance `now` instead of waiting,
+ * so retry, backoff and budget behaviour run instantly and deterministically.
+ */
+function harness(reply: (model: string, call: Call) => Reply, latencyMs = 200) {
+  const startedAt = 1_000_000;
+  let now = startedAt;
   const calls: Call[] = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+  const sleeps: number[] = [];
+  const logs: GeminiCallLog[] = [];
+  const fakeFetch: typeof fetch = async (input, init) => {
     const url = String(input);
-    const headers = new Headers(init?.headers);
-    const model = url.match(/models\/([^:]+):generateContent$/)?.[1] ?? null;
     const call: Call = {
       url,
-      model,
-      apiKeyHeader: headers.get("x-goog-api-key"),
-      body: typeof init?.body === "string" ? GenerateBodySchema.parse(JSON.parse(init.body)) : null,
+      model: url.match(/models\/([^:]+):generateContent$/)?.[1] ?? null,
+      apiKeyHeader: new Headers(init?.headers).get("x-goog-api-key"),
+      body: GenerateBodySchema.parse(JSON.parse(typeof init?.body === "string" ? init.body : "{}")),
+      at: now,
     };
     calls.push(call);
-    return model ? generate(model, call) : list();
-  });
-  return calls;
+    const result = reply(call.model ?? "", call);
+    if (result === "timeout") {
+      // A hung request lasts until the client aborts it: 8 s, or whatever is left of the 15 s budget.
+      now += Math.min(8000, 15_000 - (now - startedAt));
+      throw new DOMException("aborted", "AbortError");
+    }
+    now += latencyMs;
+    if (result === "network") throw new TypeError("fetch failed");
+    return result;
+  };
+  const deps = {
+    fetch: fakeFetch,
+    now: () => now,
+    sleep: async (ms: number) => {
+      sleeps.push(ms);
+      now += ms;
+    },
+    random: () => 0.5,
+    log: (entry: GeminiCallLog) => logs.push(entry),
+  };
+  const run = (key = "unit-key") => generateGeminiJson(key, "prompt", RESPONSE_SCHEMA, AnswerSchema, deps);
+  return { calls, sleeps, logs, run };
 }
 
-const generateCalls = (calls: Call[]) => calls.filter((c) => c.model !== null);
-
 afterEach(() => {
-  vi.restoreAllMocks();
   delete process.env.GEMINI_MODEL;
 });
 
-describe("resolveAvailableGeminiModels", () => {
-  it("keeps generateContent text models, drops specialized families, and ranks Flash first", async () => {
-    const calls = fakeGemini(
-      () =>
-        listModels([
-          { name: "gemini-2.5-pro" },
-          { name: "gemini-2.0-flash-lite" },
-          { name: "gemini-2.0-flash" },
-          { name: "gemini-2.5-flash" },
-          { name: "gemini-2.5-flash-preview-09-2025" },
-          { name: "gemini-flash-latest" },
-          { name: "gemini-2.5-flash-lite" },
-          { name: "gemini-embedding-001", methods: ["embedContent"] },
-          { name: "text-embedding-004", methods: ["embedContent"] },
-          { name: "imagen-4.0-generate-001", methods: ["predict"] },
-          { name: "gemini-2.5-flash-image" },
-          { name: "gemini-2.5-flash-preview-tts" },
-          { name: "gemini-2.5-flash-native-audio-latest" },
-          { name: "gemini-robotics-er-1.5-preview" },
-          { name: "gemini-2.5-computer-use-preview-10-2025" },
-          { name: "gemma-3-27b-it" },
-          { name: "learnlm-2.0-flash-experimental" },
-          { name: "aqa", methods: ["generateAnswer"] },
-          { name: "veo-3.0-generate-001", methods: ["predictLongRunning"] },
-          { name: "gemini-1.5-flash", methods: ["countTokens"] },
-        ]),
-      () => answer("{}")
-    );
-
-    const key = freshKey();
-    const models = await resolveAvailableGeminiModels(key);
-
-    expect(models).toEqual([
-      "gemini-flash-latest",
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-preview-09-2025",
-      "gemini-2.0-flash",
-      "gemini-2.5-flash-lite",
-      "gemini-2.0-flash-lite",
-      "gemini-2.5-pro",
-    ]);
-    expect(calls[0]?.url).toBe(LIST_URL);
-    expect(calls[0]?.url).not.toContain(key);
-    expect(calls[0]?.apiKeyHeader).toBe(key);
+describe("resolveGeminiModelChain", () => {
+  it("defaults to gemini-2.5-flash with gemini-2.5-flash-lite as the fallback", () => {
+    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-2.5-flash");
+    expect(FALLBACK_GEMINI_MODEL).toBe("gemini-2.5-flash-lite");
+    expect(resolveGeminiModelChain()).toEqual({
+      models: ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+      ignoredOverride: null,
+    });
   });
 
-  it("caches a successful listing for 10 minutes per key", async () => {
-    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
-    const calls = fakeGemini(() => listModels([{ name: "gemini-2.5-flash" }]), () => answer("{}"));
-    const key = freshKey();
-
-    await resolveAvailableGeminiModels(key);
-    now.mockReturnValue(1_000_000 + 9 * 60 * 1000);
-    await resolveAvailableGeminiModels(key);
-    expect(calls).toHaveLength(1);
-
-    now.mockReturnValue(1_000_000 + 11 * 60 * 1000);
-    await resolveAvailableGeminiModels(key);
-    expect(calls).toHaveLength(2);
+  it("puts a valid GEMINI_MODEL first (trimmed, models/ prefix stripped) and keeps the fallback", () => {
+    process.env.GEMINI_MODEL = "  models/Gemini-3.5-Flash-Lite ";
+    expect(resolveGeminiModelChain().models).toEqual(["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]);
+    process.env.GEMINI_MODEL = "gemini-2.5-flash-lite";
+    expect(resolveGeminiModelChain().models).toEqual(["gemini-2.5-flash-lite"]);
   });
 
-  it("falls back to the static Flash list only when ListModels itself fails", async () => {
-    const calls = fakeGemini(() => googleError(403, "PERMISSION_DENIED"), () => answer("{}"));
-    const key = freshKey();
-    expect(await resolveAvailableGeminiModels(key)).toEqual([
-      "gemini-flash-latest",
-      "gemini-2.5-flash",
-      "gemini-2.0-flash",
-    ]);
-    // Failures are not cached, so the next request retries discovery.
-    await resolveAvailableGeminiModels(key);
-    expect(calls).toHaveLength(2);
+  it("ignores retired and alias IDs that 404 for new projects, and malformed values", () => {
+    for (const retired of ["gemini-flash-latest", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-pro", "gemini-flash-lite-latest"]) {
+      process.env.GEMINI_MODEL = retired;
+      const chain = resolveGeminiModelChain();
+      expect(chain.models).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+      expect(chain.ignoredOverride?.value).toBe(retired);
+    }
+    process.env.GEMINI_MODEL = "gpt-4o/../../x";
+    expect(resolveGeminiModelChain().ignoredOverride?.reason).toBe("not a gemini-* model ID");
   });
 });
 
 describe("generateGeminiJson", () => {
-  it("advances past a 404 NotFound model to the next discovered model", async () => {
-    const calls = fakeGemini(
-      () => listModels([{ name: "gemini-3-flash-preview" }, { name: "gemini-2.5-flash" }, { name: "gemini-2.5-pro" }]),
-      (model) => (model === "gemini-2.5-flash" ? answer('{"answer":"ok"}') : googleError(404, "NOT_FOUND"))
-    );
+  it("calls v1beta generateContent with the key in a header and reports latency and token counts", async () => {
+    const { calls, logs, run } = harness(() => answer('{"answer":"ok"}', undefined, "gemini-2.5-flash"));
+    const outcome = await run("secret-key");
 
-    const outcome = await generateGeminiJson(freshKey(), "prompt", RESPONSE_SCHEMA, AnswerSchema);
-
-    expect(outcome).toEqual({ ok: true, model: "gemini-2.5-flash", json: { answer: "ok" } });
-    expect(generateCalls(calls).map((c) => c.model)).toEqual(["gemini-3-flash-preview", "gemini-2.5-flash"]);
-  });
-
-  it("sends thinkingConfig and responseSchema first, then retries once without them on 400", async () => {
-    const calls = fakeGemini(
-      () => listModels([{ name: "gemini-2.5-pro" }]),
-      (_model, call) =>
-        call.body?.generationConfig.thinkingConfig
-          ? googleError(400, "INVALID_ARGUMENT")
-          : answer('{"answer":"relaxed"}')
-    );
-
-    const outcome = await generateGeminiJson(freshKey(), "prompt", RESPONSE_SCHEMA, AnswerSchema);
-
-    expect(outcome).toEqual({ ok: true, model: "gemini-2.5-pro", json: { answer: "relaxed" } });
-    const [strict, relaxed] = generateCalls(calls);
-    expect(strict?.body?.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
-    expect(strict?.body?.generationConfig.responseSchema).toEqual(RESPONSE_SCHEMA);
-    expect(relaxed?.body?.generationConfig.thinkingConfig).toBeUndefined();
-    expect(relaxed?.body?.generationConfig.responseSchema).toBeUndefined();
-    expect(relaxed?.body?.contents[0]?.parts[0]?.text).toContain('"answer"');
-  });
-
-  it("reports the last HTTP status and every attempted model when all three fail, without the key", async () => {
-    const key = freshKey();
-    const calls = fakeGemini(
-      () =>
-        listModels([
-          { name: "gemini-2.5-flash" },
-          { name: "gemini-2.0-flash" },
-          { name: "gemini-2.5-flash-lite" },
-          { name: "gemini-2.5-pro" },
-        ]),
-      (model) => (model === "gemini-2.0-flash" ? googleError(429, "RESOURCE_EXHAUSTED") : googleError(404, "NOT_FOUND"))
-    );
-
-    const outcome = await generateGeminiJson(key, "prompt", RESPONSE_SCHEMA, AnswerSchema);
-
-    expect(outcome).toEqual({
-      ok: false,
-      reason: "Gemini gemini-2.5-flash-lite returned HTTP 404 NOT_FOUND",
-      statusCode: 404,
-      attemptedModels: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"],
+    expect(outcome).toMatchObject({ ok: true, model: "gemini-2.5-flash", json: { answer: "ok" } });
+    expect(outcome.diagnostics).toEqual({
+      status: "live",
+      model: "gemini-2.5-flash",
+      servedBy: "gemini-2.5-flash",
+      httpStatus: 200,
+      latencyMs: 200,
+      attempts: 1,
+      promptTokenCount: 120,
+      candidatesTokenCount: 34,
+      reason: null,
     });
-    expect(generateCalls(calls)).toHaveLength(3);
-    expect(JSON.stringify(outcome)).not.toContain(key);
+    expect(calls[0]?.url).toBe(`${API_BASE}/models/gemini-2.5-flash:generateContent`);
+    expect(calls[0]?.url).not.toContain("secret-key");
+    expect(calls[0]?.apiKeyHeader).toBe("secret-key");
+    expect(calls[0]?.body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    expect(logs).toEqual([
+      {
+        model: "gemini-2.5-flash",
+        attempt: 1,
+        httpStatus: 200,
+        latencyMs: 200,
+        outcome: "ok",
+        promptTokenCount: 120,
+        candidatesTokenCount: 34,
+        servedBy: "gemini-2.5-flash",
+        reason: null,
+      },
+    ]);
+    expect(JSON.stringify(logs)).not.toContain("secret-key");
   });
 
-  it("stops on an auth error instead of burning the remaining models", async () => {
-    const calls = fakeGemini(
-      () => listModels([{ name: "gemini-2.5-flash" }, { name: "gemini-2.0-flash" }]),
-      () => googleError(403, "PERMISSION_DENIED")
+  it("never retries a 404: it tries the fallback model exactly once", async () => {
+    const { calls, sleeps, run } = harness((model) =>
+      model === "gemini-2.5-flash" ? googleError(404, "NOT_FOUND") : answer('{"answer":"lite"}')
     );
-    const outcome = await generateGeminiJson(freshKey(), "prompt", RESPONSE_SCHEMA, AnswerSchema);
-    expect(outcome).toMatchObject({ ok: false, statusCode: 403, attemptedModels: ["gemini-2.5-flash"] });
-    expect(generateCalls(calls)).toHaveLength(1);
+    const outcome = await run();
+    expect(outcome).toMatchObject({ ok: true, model: "gemini-2.5-flash-lite", json: { answer: "lite" } });
+    expect(calls.map((c) => c.model)).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    expect(sleeps).toEqual([]);
   });
 
-  it("puts a valid GEMINI_MODEL override ahead of the discovered models", async () => {
-    process.env.GEMINI_MODEL = "  models/gemini-2.5-pro ";
-    const calls = fakeGemini(
-      () => listModels([{ name: "gemini-2.5-flash" }, { name: "gemini-2.5-pro" }]),
-      () => answer('{"answer":"pro"}')
+  it("stops after one 404 per model when both are not served", async () => {
+    const { calls, run } = harness(() => googleError(404, "NOT_FOUND"));
+    const outcome = await run();
+    expect(outcome).toMatchObject({
+      ok: false,
+      statusCode: 404,
+      reason: "Gemini gemini-2.5-flash-lite returned HTTP 404 NOT_FOUND",
+      attemptedModels: ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+    });
+    expect(outcome.diagnostics).toMatchObject({ status: "fallback", httpStatus: 404, attempts: 2 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("retries 503 with exponential backoff and jitter, then succeeds on the same model", async () => {
+    let n = 0;
+    const { calls, sleeps, run } = harness(() => {
+      n += 1;
+      return n === 1 ? googleError(503, "UNAVAILABLE") : answer('{"answer":"second"}');
+    });
+    const outcome = await run();
+    expect(outcome).toMatchObject({ ok: true, model: "gemini-2.5-flash" });
+    expect(outcome.diagnostics.attempts).toBe(2);
+    expect(calls.map((c) => c.model)).toEqual(["gemini-2.5-flash", "gemini-2.5-flash"]);
+    // 400 ms base plus 0.5 * 250 ms jitter.
+    expect(sleeps).toEqual([525]);
+  });
+
+  it("falls back to the secondary model after two 503s and to the lexicon after two more", async () => {
+    const { calls, sleeps, run } = harness(() => googleError(503, "UNAVAILABLE"));
+    const outcome = await run();
+    expect(outcome).toMatchObject({
+      ok: false,
+      statusCode: 503,
+      reason: "Gemini gemini-2.5-flash-lite returned HTTP 503 UNAVAILABLE",
+    });
+    expect(calls.map((c) => c.model)).toEqual([
+      "gemini-2.5-flash",
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash-lite",
+    ]);
+    expect(sleeps).toEqual([525, 525]);
+  });
+
+  it("skips the same-model retry when a 429 retryDelay exceeds the budget, and moves to the fallback", async () => {
+    const { calls, sleeps, run } = harness((model) =>
+      model === "gemini-2.5-flash" ? googleError(429, "RESOURCE_EXHAUSTED", "37s") : answer('{"answer":"lite"}')
     );
-    const outcome = await generateGeminiJson(freshKey(), "prompt", RESPONSE_SCHEMA, AnswerSchema);
-    expect(outcome).toMatchObject({ ok: true, model: "gemini-2.5-pro" });
-    expect(generateCalls(calls).map((c) => c.model)).toEqual(["gemini-2.5-pro"]);
+    const outcome = await run();
+    expect(outcome).toMatchObject({ ok: true, model: "gemini-2.5-flash-lite" });
+    expect(calls.map((c) => c.model)).toEqual(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+    expect(sleeps).toEqual([]);
   });
 
-  it("returns a schema reason for off-schema output and a timeout reason for an aborted call", async () => {
-    fakeGemini(() => listModels([{ name: "gemini-2.5-flash" }]), () => answer('{"answer":42}'));
-    expect(await generateGeminiJson(freshKey(), "prompt", RESPONSE_SCHEMA, AnswerSchema)).toMatchObject({
+  it("stops on 401/403 instead of burning the fallback model", async () => {
+    for (const [code, status] of [
+      [401, "UNAUTHENTICATED"],
+      [403, "PERMISSION_DENIED"],
+    ] as const) {
+      const { calls, run } = harness(() => googleError(code, status));
+      const outcome = await run();
+      expect(outcome).toMatchObject({ ok: false, statusCode: code, attemptedModels: ["gemini-2.5-flash"] });
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it("retries a 400 once without responseSchema and thinkingConfig", async () => {
+    const { calls, run } = harness((_model, call) =>
+      call.body.generationConfig.thinkingConfig ? googleError(400, "INVALID_ARGUMENT") : answer('{"answer":"relaxed"}')
+    );
+    const outcome = await run();
+    expect(outcome).toMatchObject({ ok: true, model: "gemini-2.5-flash", json: { answer: "relaxed" } });
+    const [strict, relaxed] = calls;
+    expect(strict?.body.generationConfig.responseSchema).toEqual(RESPONSE_SCHEMA);
+    expect(relaxed?.body.generationConfig.thinkingConfig).toBeUndefined();
+    expect(relaxed?.body.generationConfig.responseSchema).toBeUndefined();
+    expect(relaxed?.body.contents[0]?.parts[0]?.text).toContain('"answer"');
+  });
+
+  it("keeps the whole call inside the 15 s budget when every attempt times out", async () => {
+    const { calls, run } = harness(() => "timeout");
+    const outcome = await run();
+    expect(outcome.ok).toBe(false);
+    expect(outcome.diagnostics.latencyMs).toBeLessThanOrEqual(15_000);
+    expect(outcome.diagnostics.reason).toContain("timed out");
+    // 8 s, 525 ms backoff, then the 6.475 s left: no third attempt starts.
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => c.model)).toEqual(["gemini-2.5-flash", "gemini-2.5-flash"]);
+  });
+
+  it("reports off-schema and empty output as fallbacks, never as live output", async () => {
+    const offSchema = await harness(() => answer('{"answer":42}')).run();
+    expect(offSchema).toMatchObject({
       ok: false,
       reason: "Gemini gemini-2.5-flash returned output that did not match the schema",
     });
+    expect(offSchema.diagnostics.status).toBe("fallback");
 
-    vi.restoreAllMocks();
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      if (String(input) === LIST_URL) return listModels([{ name: "gemini-2.5-flash" }]);
-      throw new DOMException("aborted", "AbortError");
+    const empty = await harness(() =>
+      Response.json({ candidates: [{ finishReason: "SAFETY" }], usageMetadata: { promptTokenCount: 80, candidatesTokenCount: 0 } })
+    ).run();
+    expect(empty).toMatchObject({ ok: false, reason: "Gemini gemini-2.5-flash returned no text (finishReason SAFETY)" });
+    expect(empty.diagnostics.status).toBe("fallback");
+  });
+
+  it("names an ignored GEMINI_MODEL in the outcome so the UI can show it", async () => {
+    process.env.GEMINI_MODEL = "gemini-flash-latest";
+    const { calls, run } = harness(() => answer('{"answer":"ok"}'));
+    const outcome = await run();
+    expect(calls[0]?.model).toBe("gemini-2.5-flash");
+    expect(outcome.diagnostics.reason).toBe(
+      "GEMINI_MODEL=gemini-flash-latest ignored (retired or alias ID that returns 404 for new projects)"
+    );
+  });
+
+  it("retries a network error once before falling back", async () => {
+    let n = 0;
+    const { calls, run } = harness(() => {
+      n += 1;
+      return n === 1 ? "network" : answer('{"answer":"ok"}');
     });
-    expect(await generateGeminiJson(freshKey(), "prompt", RESPONSE_SCHEMA, AnswerSchema)).toMatchObject({
-      ok: false,
-      reason: "Gemini gemini-2.5-flash timed out after 12s",
-      statusCode: null,
-    });
+    expect(await run()).toMatchObject({ ok: true, model: "gemini-2.5-flash" });
+    expect(calls).toHaveLength(2);
   });
 });

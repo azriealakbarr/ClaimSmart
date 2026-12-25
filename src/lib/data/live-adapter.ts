@@ -1,16 +1,13 @@
 import { z } from "zod";
 import {
-  AuditLogListDataSchema,
   ClarificationDataSchema,
-  ClaimDetailDataSchema,
-  ClaimListDataSchema,
   ErrorCodeSchema,
+  EventsDataSchema,
   MetaDataSchema,
   PreviewDataSchema,
   ResetDataSchema,
-  ServerEventSchema,
-  ServerEventTypeSchema,
   SessionSchema,
+  SnapshotDataSchema,
   SubmitClaimDataSchema,
   VerdictDataSchema,
   type AuditDecisionLogEntry,
@@ -30,15 +27,37 @@ function successEnvelope<S extends z.ZodTypeAny>(data: S) {
   return z.object({ success: z.literal(true), data });
 }
 
-/** Minimal `EventSource` surface, so tests can feed the real SSE route without a browser. */
-export interface EventSourceLike {
-  addEventListener(type: string, listener: (event: { data?: unknown }) => void): void;
-  close(): void;
+/** Gentle default: one tiny JSON request every 4 s per visible tab, none while hidden. */
+const DEFAULT_POLL_INTERVAL_MS = 4000;
+
+/** Page visibility, injectable so tests can drive polling without a DOM. */
+export interface VisibilitySource {
+  isHidden(): boolean;
+  /** Calls `listener` when the tab is hidden, shown, or focused. Returns an unsubscribe. */
+  subscribe(listener: () => void): () => void;
+}
+
+const ALWAYS_VISIBLE: VisibilitySource = { isHidden: () => false, subscribe: () => () => undefined };
+
+function browserVisibility(): VisibilitySource {
+  if (typeof document === "undefined" || typeof window === "undefined") return ALWAYS_VISIBLE;
+  return {
+    isHidden: () => document.hidden,
+    subscribe(listener) {
+      document.addEventListener("visibilitychange", listener);
+      window.addEventListener("focus", listener);
+      return () => {
+        document.removeEventListener("visibilitychange", listener);
+        window.removeEventListener("focus", listener);
+      };
+    },
+  };
 }
 
 interface LiveAdapterOptions {
   fetch?: typeof fetch;
-  createEventSource?: (url: string) => EventSourceLike;
+  pollIntervalMs?: number;
+  visibility?: VisibilitySource;
 }
 
 function isAbort(error: unknown): boolean {
@@ -52,17 +71,6 @@ async function failureFrom(response: Response): Promise<DataError> {
     return new DataError(parsed.data.error.code, parsed.data.error.message, response.status);
   }
   return new DataError("INTERNAL", `Server responded ${response.status}.`, response.status);
-}
-
-/** `at` of an SSE frame's JSON `data`, or `undefined` when the frame carries none. */
-function eventTime(data: unknown): string | undefined {
-  if (typeof data !== "string") return undefined;
-  try {
-    const parsed = ServerEventSchema.safeParse(JSON.parse(data));
-    return parsed.success ? parsed.data.at : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function filenameFrom(disposition: string | null): string {
@@ -108,28 +116,23 @@ function createSessionOverlay() {
       logEntries.splice(0, logEntries.length, ...kept);
     },
 
-    reconcile(rows: { item: QueueItem; updatedAt: string }[], snapshot: SandboxSnapshot): SandboxSnapshot {
-      let overridden = false;
+    /**
+     * Metrics are always recomputed from the reconciled items, so the KPI strip and the
+     * queue rows can never come from two different states.
+     */
+    reconcile(rows: { item: QueueItem; updatedAt: string }[], serverLog: AuditDecisionLogEntry[]): SandboxSnapshot {
       const items = rows.map(({ item, updatedAt }) => {
         const mutation = claims.get(item.bundle.claim.claimId);
-        if (mutation && Date.parse(updatedAt) < Date.parse(mutation.updatedAt)) {
-          overridden = true;
-          return mutation.item;
-        }
-        return item;
+        return mutation && Date.parse(updatedAt) < Date.parse(mutation.updatedAt) ? mutation.item : item;
       });
-      const missing = logEntries.filter((entry) => !snapshot.decisionLog.some((e) => sameEntry(e, entry)));
+      const missing = logEntries.filter((entry) => !serverLog.some((e) => sameEntry(e, entry)));
       const decisionLog =
         missing.length === 0
-          ? snapshot.decisionLog
-          : [...snapshot.decisionLog, ...missing].sort(
+          ? serverLog
+          : [...serverLog, ...missing].sort(
               (a, b) => b.timestampIso.localeCompare(a.timestampIso) || b.id - a.id
             );
-      return {
-        items,
-        metrics: overridden ? computeQueueMetrics(items) : snapshot.metrics,
-        decisionLog,
-      };
+      return { items, metrics: computeQueueMetrics(items), decisionLog };
     },
   };
 }
@@ -137,7 +140,8 @@ function createSessionOverlay() {
 /** `/api/v1` adapter: every score, verdict and log entry shown in `api` mode comes from here. */
 export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdapter {
   const fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
-  const createEventSource = options.createEventSource ?? ((url) => new EventSource(url));
+  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+  const visibility = options.visibility ?? browserVisibility();
 
   async function send(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
@@ -179,30 +183,9 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
     mode: "api",
 
     async loadSnapshot() {
-      const [list, log] = await Promise.all([
-        request("/claims", ClaimListDataSchema),
-        request("/audit-logs", AuditLogListDataSchema),
-      ]);
-      const rows = await Promise.all(
-        list.items.map(async (summary) => {
-          const detail = await request(
-            `/claims/${encodeURIComponent(summary.claimId)}`,
-            ClaimDetailDataSchema
-          );
-          const item: QueueItem = {
-            bundle: detail.bundle,
-            report: detail.report,
-            verdict: detail.verdict,
-            verdictNote: summary.verdictNote,
-          };
-          return { item, updatedAt: summary.updatedAt };
-        })
-      );
-      return overlay.reconcile(rows, {
-        items: rows.map((row) => row.item),
-        metrics: list.metrics,
-        decisionLog: log.items,
-      });
+      const data = await request("/snapshot", SnapshotDataSchema);
+      const rows = data.items.map(({ updatedAt, ...item }) => ({ item, updatedAt }));
+      return overlay.reconcile(rows, data.decisionLog);
     },
 
     async loadRole() {
@@ -228,12 +211,13 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         report: data.report,
         geminiModelUsed: data.geminiModelUsed ?? null,
         fallbackReason: data.fallbackReason ?? null,
+        gemini: data.gemini,
       };
     },
 
     async loadGeminiStatus() {
       const meta = await request("/meta", MetaDataSchema);
-      return meta.geminiConfigured;
+      return { configured: meta.geminiConfigured, models: meta.geminiModels };
     },
 
     async draftClarification(bundle, audience, useGemini) {
@@ -242,7 +226,7 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         ClarificationDataSchema,
         json("POST", { bundle, audience, useGemini })
       );
-      return data.draft;
+      return { draft: data.draft, gemini: data.gemini };
     },
 
     async submitClaim(bundle, coderNote) {
@@ -283,21 +267,68 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
       };
     },
 
+    /**
+     * Short polls of `GET /api/v1/events?since=` (never a held-open stream, so serverless
+     * functions return at once). The first poll and every poll that returns events trigger a
+     * refetch; showing or focusing the tab refetches and polls at once; a hidden tab stops polling.
+     */
     subscribe(onChange, onStatus) {
-      onStatus("connecting");
-      const source = createEventSource(`${API_BASE}/events`);
-      // Every (re)open triggers a refetch, covering writes made before the stream attached.
-      source.addEventListener("open", () => {
-        onStatus("live");
+      let cursor: number | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let inFlight: AbortController | null = null;
+      let stopped = false;
+
+      const schedule = () => {
+        clearTimeout(timer);
+        if (!stopped && !visibility.isHidden()) timer = setTimeout(() => void poll(), pollIntervalMs);
+      };
+
+      const poll = async () => {
+        if (stopped || inFlight) return;
+        if (visibility.isHidden()) {
+          onStatus("paused");
+          return;
+        }
+        const controller = new AbortController();
+        inFlight = controller;
+        try {
+          const query = cursor === null ? "" : `?since=${cursor}`;
+          const data = await request(`/events${query}`, EventsDataSchema, { signal: controller.signal });
+          if (stopped) return;
+          const baseline = cursor === null;
+          // A reset from any tab returns the sandbox to the seed, so this tab's older writes no longer apply.
+          for (const event of data.events) if (event.type === "demo.reset") overlay.clear(event.at);
+          // Instances on a multi-instance host keep separate stores; never move the cursor backwards.
+          cursor = Math.max(cursor ?? 0, data.cursor);
+          onStatus("live");
+          if (baseline || data.events.length > 0) onChange();
+        } catch (error) {
+          if (!stopped && !isAbort(error)) onStatus("connecting");
+        } finally {
+          inFlight = null;
+          schedule();
+        }
+      };
+
+      const unsubscribeVisibility = visibility.subscribe(() => {
+        if (visibility.isHidden()) {
+          clearTimeout(timer);
+          onStatus("paused");
+          return;
+        }
         onChange();
+        clearTimeout(timer);
+        void poll();
       });
-      source.addEventListener("error", () => onStatus("connecting"));
-      // A reset from any tab returns the sandbox to the seed, so this tab's writes no longer apply.
-      source.addEventListener("demo.reset", (event) => overlay.clear(eventTime(event.data)));
-      for (const type of ServerEventTypeSchema.options) {
-        source.addEventListener(type, () => onChange());
-      }
-      return () => source.close();
+
+      onStatus("connecting");
+      void poll();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+        inFlight?.abort();
+        unsubscribeVisibility();
+      };
     },
   };
 }

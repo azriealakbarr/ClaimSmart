@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createLiveAdapter, type EventSourceLike } from "@/lib/data/live-adapter";
+import type { ServerEvent } from "@/lib/api/schemas";
+import { createLiveAdapter } from "@/lib/data/live-adapter";
 import type { SandboxAdapter, SandboxSnapshot } from "@/lib/data/types";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
 import { applySuggestedClinicalFix, auditClaimBundle } from "@/lib/engine/audit-claim";
@@ -27,12 +28,14 @@ async function bootInstance(name: string): Promise<Instance> {
   const claimsRoute = await import("@/app/api/v1/claims/route");
   const logsRoute = await import("@/app/api/v1/audit-logs/route");
   const resetRoute = await import("@/app/api/v1/demo/reset/route");
+  const snapshotRoute = await import("@/app/api/v1/snapshot/route");
   const routes: { pattern: RegExp; methods: Record<string, RouteHandler> }[] = [
     { pattern: /^\/api\/v1\/claims\/([^/]+)\/verdict$/, methods: { POST: verdictRoute.POST } },
     { pattern: /^\/api\/v1\/claims\/([^/]+)$/, methods: { GET: claimRoute.GET, PUT: claimRoute.PUT } },
     { pattern: /^\/api\/v1\/claims$/, methods: { GET: claimsRoute.GET } },
     { pattern: /^\/api\/v1\/audit-logs$/, methods: { GET: logsRoute.GET } },
     { pattern: /^\/api\/v1\/demo\/reset$/, methods: { POST: resetRoute.POST } },
+    { pattern: /^\/api\/v1\/snapshot$/, methods: { GET: snapshotRoute.GET } },
   ];
   return {
     name,
@@ -51,32 +54,40 @@ interface Harness {
   adapter: SandboxAdapter;
   /** Every following request lands on this instance, like a load balancer picking a container. */
   routeTo: (instance: Instance) => void;
-  emit: (type: string, data?: string) => void;
+  /** Serves `event` on the next `GET /api/v1/events` poll and waits until the adapter has read it. */
+  deliver: (event: ServerEvent) => Promise<void>;
 }
 
 function createHarness(initial: Instance): Harness {
   let target = initial;
-  const listeners = new Map<string, ((event: { data?: unknown }) => void)[]>();
+  const queued: ServerEvent[] = [];
+  let polls = 0;
   const browserFetch: typeof fetch = async (input, init) => {
+    const url = new URL(String(input), ORIGIN);
+    if (url.pathname === "/api/v1/events") {
+      polls += 1;
+      const events = queued.splice(0);
+      return Response.json({
+        success: true,
+        data: { cursor: events.at(-1)?.id ?? 0, events, polledAt: new Date().toISOString() },
+        error: null,
+      });
+    }
     const headers = new Headers(init?.headers);
     headers.set("X-Demo-Role", "admin");
-    return target.handle(
-      new Request(new URL(String(input), ORIGIN), { method: init?.method ?? "GET", headers, body: init?.body })
-    );
+    return target.handle(new Request(url, { method: init?.method ?? "GET", headers, body: init?.body }));
   };
-  const createEventSource = (): EventSourceLike => ({
-    addEventListener(type, listener) {
-      listeners.set(type, [...(listeners.get(type) ?? []), listener]);
-    },
-    close() {},
-  });
-  const adapter = createLiveAdapter({ fetch: browserFetch, createEventSource });
+  const adapter = createLiveAdapter({ fetch: browserFetch, pollIntervalMs: 5 });
   return {
     adapter,
     routeTo: (instance) => {
       target = instance;
     },
-    emit: (type, data) => listeners.get(type)?.forEach((listener) => listener({ data })),
+    async deliver(event) {
+      queued.push(event);
+      const seen = polls;
+      while (queued.length > 0 || polls < seen + 2) await new Promise((resolve) => setTimeout(resolve, 2));
+    },
   };
 }
 
@@ -202,9 +213,9 @@ describe("Live adapter session overlay across serverless instances", () => {
     expect(snapshot.decisionLog.some((e) => e.action === "ADJUDICATED")).toBe(false);
   });
 
-  it("clears on a demo.reset event newer than the write, but ignores a replayed older reset", async () => {
+  it("clears on a polled demo.reset event newer than the write, but ignores a replayed older reset", async () => {
     const tab = createHarness(warm);
-    tab.adapter.subscribe(
+    const unsubscribe = tab.adapter.subscribe(
       () => undefined,
       () => undefined
     );
@@ -212,11 +223,12 @@ describe("Live adapter session overlay across serverless instances", () => {
     await tab.adapter.recordVerdict("CLM-2026-0109", "ADDENDUM_REQUESTED", "");
     tab.routeTo(cold);
 
-    tab.emit("demo.reset", JSON.stringify({ id: 1, type: "demo.reset", claimId: null, at: before }));
+    await tab.deliver({ id: 1, type: "demo.reset", claimId: null, at: before });
     expect(itemFor(await tab.adapter.loadSnapshot(), "CLM-2026-0109").verdict).toBe("ADDENDUM_REQUESTED");
 
     const after = new Date(Date.now() + 1000).toISOString();
-    tab.emit("demo.reset", JSON.stringify({ id: 2, type: "demo.reset", claimId: null, at: after }));
+    await tab.deliver({ id: 2, type: "demo.reset", claimId: null, at: after });
     expect(itemFor(await tab.adapter.loadSnapshot(), "CLM-2026-0109").verdict).toBe("PENDING_REVIEW");
+    unsubscribe();
   });
 });

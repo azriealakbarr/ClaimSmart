@@ -16,13 +16,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { WorkspaceSkeleton } from "@/components/shell/workspace-skeleton";
+import { GeminiStatus } from "@/components/ui/gemini-status";
 import { PermissionNotice } from "@/components/ui/permission-notice";
 import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
 import { errorMessage, isForbidden, type PreviewOutcome } from "@/lib/data/types";
 import { FORMULARY_CATALOG, ICD10_CATALOG } from "@/lib/demo/knowledge-base";
 import { OPERATORS } from "@/lib/demo/operators";
 import { useSandbox } from "@/lib/demo/store";
-import { geminiStatusLabel, geminiToggleCopy, previewBanner } from "@/lib/demo/gemini-copy";
+import { geminiToggleCopy, previewBanner } from "@/lib/demo/gemini-copy";
 import { useDraftReport } from "@/lib/demo/use-draft-report";
 import {
   applySuggestedClinicalFix,
@@ -103,7 +104,7 @@ export function CoderWorkspace() {
     activeRole,
     previewClaim,
     mode,
-    loadGeminiStatus,
+    gemini,
     draftClarification,
   } = useSandbox();
 
@@ -131,31 +132,18 @@ export function CoderWorkspace() {
   const [serverPreview, setServerPreview] = useState<{ draftKey: string; outcome: PreviewOutcome } | null>(
     null
   );
-  const [activeGeminiModel, setActiveGeminiModel] = useState<string | null>(null);
   const [submitPending, setSubmitPending] = useState<boolean>(false);
   const [forbiddenMessage, setForbiddenMessage] = useState<string | null>(null);
-  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
   const [queryDraft, setQueryDraft] = useState<ClarificationDraft | null>(null);
   const [queryNote, setQueryNote] = useState<string>("");
   const [queryPending, setQueryPending] = useState<boolean>(false);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
 
+  const geminiConfigured = gemini.setup?.configured ?? null;
   useEffect(() => {
-    let cancelled = false;
-    loadGeminiStatus()
-      .then((configured) => {
-        if (cancelled) return;
-        setGeminiConfigured(configured);
-        if (configured) setUseGeminiToggle(true);
-      })
-      .catch(() => {
-        if (!cancelled) setGeminiConfigured(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [loadGeminiStatus]);
+    if (geminiConfigured) setUseGeminiToggle(true);
+  }, [geminiConfigured]);
 
   const storedItem = useMemo(
     () => items.find((i) => i.bundle.claim.claimId === selectedClaimId) ?? items[0] ?? null,
@@ -333,7 +321,6 @@ export function CoderWorkspace() {
       const requested = useGeminiToggle && geminiConfigured === true;
       const outcome = await previewClaim(draft, requested);
       setServerPreview({ draftKey: JSON.stringify(draft), outcome });
-      if (outcome.geminiModelUsed) setActiveGeminiModel(outcome.geminiModelUsed);
       setStatusBanner({ ...previewBanner(outcome, requested), queueLink: false });
     } catch (error) {
       setFormError(`Pre-audit failed: ${errorMessage(error)}`);
@@ -347,7 +334,7 @@ export function CoderWorkspace() {
     setQueryError(null);
     setCopied(false);
     try {
-      const next = await draftClarification(
+      const { draft: next } = await draftClarification(
         draft,
         "physician_query",
         useGeminiToggle && geminiConfigured === true
@@ -399,8 +386,7 @@ export function CoderWorkspace() {
   const patient = draft.patient;
   const variance = liveReport.tariffVarianceUsd;
   const signals = liveReport.clinicalSignals;
-  const geminiChip = geminiStatusLabel(mode, geminiConfigured, activeGeminiModel);
-  const geminiToggle = geminiToggleCopy(mode, geminiConfigured);
+  const geminiToggle = geminiToggleCopy(mode, gemini.setup);
   const checksFor = (predicate: (item: ExplainableAuditReport["evidenceChecklist"][number]) => boolean) =>
     liveReport.evidenceChecklist.filter(predicate);
 
@@ -415,7 +401,7 @@ export function CoderWorkspace() {
           <p className="font-mono-code text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
             {draft.claim.claimId} · {encounter.facilityName}
           </p>
-          <h2 className="font-serif-editorial text-2xl font-semibold leading-tight sm:text-[1.75rem]">
+          <h2 className="font-display text-2xl font-semibold leading-tight sm:text-[1.75rem]">
             {draft.claim.drgTitle}
           </h2>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>
@@ -882,9 +868,7 @@ export function CoderWorkspace() {
                 <h2 id="narrative-heading">Discharge summary</h2>
                 <span className="ws-resource">Composition</span>
               </div>
-              <span className="ws-chip" data-tone={geminiConfigured ? "accent" : undefined} aria-live="polite">
-                {geminiChip}
-              </span>
+              <GeminiStatus />
             </div>
             <label htmlFor="clinical-narrative-textarea" className="mt-1 block text-xs" style={{ color: "var(--text-muted)" }}>
               Narrative, de-identified
@@ -944,8 +928,10 @@ export function CoderWorkspace() {
             <div
               aria-live="polite"
               aria-labelledby="signals-heading"
+              aria-busy={apiLoading}
               role="region"
-              className="mt-4 space-y-2.5 border-t pt-4"
+              className="ai-region mt-4 space-y-2.5 border-t pt-4"
+              data-pending={apiLoading && useGeminiToggle && geminiConfigured === true}
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

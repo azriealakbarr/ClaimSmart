@@ -3,7 +3,8 @@ import {
   extractClinicalSignalsDeterministic,
   type ExtractedClinicalSignals,
 } from "@/lib/engine/clinical-lexicon";
-import { generateGeminiJson, readGeminiApiKey } from "@/lib/engine/gemini-client";
+import type { GeminiDiagnostics } from "@/lib/api/schemas";
+import { geminiNotCalled, generateGeminiJson, readGeminiApiKey } from "@/lib/engine/gemini-client";
 
 const GeminiSignalsSchema = z.object({
   assertsHemodynamicStability: z.boolean(),
@@ -37,10 +38,12 @@ interface ClinicalSignalsOutcome {
   geminiModelUsed: string | null;
   /** Why Gemini was requested but not used, or `null` when it answered or was not requested. */
   fallbackReason: string | null;
+  /** Status, model, latency and token counts of the Gemini call (or why none was made). */
+  gemini: GeminiDiagnostics;
 }
 
 /**
- * Optional Gemini structured clinical note extractor (dynamically discovered Flash models).
+ * Optional Gemini structured clinical note extractor (`gemini-2.5-flash`, then `gemini-2.5-flash-lite`).
  * Accepts ONLY de-identified clinical narrative text (zero patient names/IDs).
  * Falls back to the deterministic lexicon when GEMINI_API_KEY is unset, every model fails,
  * or the output does not match the schema, and reports why.
@@ -49,14 +52,17 @@ export async function extractClinicalSignalsWithOptionalGemini(
   deidentifiedNarrative: string,
   useGeminiIfConfigured: boolean
 ): Promise<ClinicalSignalsOutcome> {
-  const lexicon = (fallbackReason: string | null): ClinicalSignalsOutcome => ({
+  const lexicon = (fallbackReason: string | null, gemini: GeminiDiagnostics): ClinicalSignalsOutcome => ({
     signals: extractClinicalSignalsDeterministic(deidentifiedNarrative),
     geminiModelUsed: null,
     fallbackReason,
+    gemini,
   });
-  if (!useGeminiIfConfigured) return lexicon(null);
+  if (!useGeminiIfConfigured) return lexicon(null, geminiNotCalled("not_requested", null));
   const apiKey = readGeminiApiKey();
-  if (!apiKey) return lexicon("GEMINI_API_KEY is not set");
+  if (!apiKey) {
+    return lexicon("GEMINI_API_KEY is not set", geminiNotCalled("not_configured", "GEMINI_API_KEY is not set"));
+  }
 
   const outcome = await generateGeminiJson(
     apiKey,
@@ -70,10 +76,11 @@ export async function extractClinicalSignalsWithOptionalGemini(
     SIGNALS_RESPONSE_SCHEMA,
     GeminiSignalsSchema
   );
-  if (!outcome.ok) return lexicon(outcome.reason);
+  if (!outcome.ok) return lexicon(outcome.reason, outcome.diagnostics);
   return {
     signals: { ...outcome.json, extractionMode: "gemini-structured" },
     geminiModelUsed: outcome.model,
     fallbackReason: null,
+    gemini: outcome.diagnostics,
   };
 }
