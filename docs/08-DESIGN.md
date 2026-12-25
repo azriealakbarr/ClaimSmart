@@ -205,7 +205,9 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
 - **At `scrollY >= 48px` (Scrolling Down):** Smoothly transitions (`320ms cubic-bezier(0.2, 0.8, 0.2, 1)`) into a **centered floating capsule navbar** (`top: 14px`, `border-radius: 9999px`, `backdrop-filter: blur(14px)`, crisp hairline border and subtle elevation shadow) with an integrated hairline scroll-progress indicator.
 
 ### Splash Intro -> Seamless Hero Handoff
-- On initial landing load (skipped immediately if `prefers-reduced-motion: reduce` or returning via hash anchor), a crisp `750ms` editorial splash beat centers the **ClaimSmart FHIR Cross-Check Seal**, typographic wordmark, and the **Living Claim Folio** paper sheet assembling cleanly, then releases directly into the `Overview` hero without a page reload or harsh cut.
+- On initial landing load, the **ClaimSmart FHIR Cross-Check Seal**, typographic wordmark, sub-text, and a compact **Living Claim Folio** paper sheet assemble and hold for a readable `1500ms` beat.
+- A `700ms` FLIP morph (`cubic-bezier(0.22, 1, 0.36, 1)`) follows: the seal and wordmark `translate3d` + `scale` onto the measured navbar brand (`data-splash-brand-target`), the sub-text fades out (`opacity: 0`, `translateY(-6px)`), and the sheet expands onto the measured hero folio slot (`data-splash-folio-target`). The live navbar brand and folio stay at `opacity: 0` until the flight lands, then cross-fade in over `200ms` before the overlay unmounts.
+- Skipped at once under `prefers-reduced-motion: reduce`, on a `#hash` landing, or when the visitor clicks, presses `Escape` / `Tab`, or scrolls. Without JavaScript a CSS failsafe lifts the overlay after `4s`.
 
 ### Exact 6-Section Landing Flow (`src/app/(marketing)/page.tsx`)
 
@@ -238,12 +240,12 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
    - Clean two-column academic colophon listing numbered references `[1]` to `[4]` (WHO 2010, OECD 2017, HIRA DUR 2021, HL7 FHIR R4) on the left and the explicit `Simulated FHIR Sandbox` scope notice on the right.
 
 6. **`Footer` (Monumental Deep Clinical Teal Closing Band):**
-   - Full-bleed Deep Clinical Teal (`#0B5D5B`) architectural footer where the **Living Claim Folio + ClaimSmart Seal** settles cleanly beside the `Instrument Serif` closing call to action (`"Verify clinical evidence before adjudication, not after denial."`), solid white primary CTA, structured workspace/section links, and an oversized edge-to-edge **`CLAIMSMART`** wordmark with subtle scroll parallax.
+   - Full-bleed Deep Clinical Teal (`#0B5D5B`) architectural footer where the **Living Claim Folio + ClaimSmart Seal** settles cleanly beside the `Instrument Serif` closing call to action (`"Verify clinical evidence before adjudication, not after denial."`), solid white primary CTA, structured workspace/section links (`Workspaces` 3 rows; `Sections` 6 links in 2 columns x 3 rows), and an oversized edge-to-edge **`CLAIMSMART`** wordmark centered on the band (flex centering, `letter-spacing: -0.01em`, kerning on, `0.025em` optical margin after `L`) whose scroll parallax settles at exactly `0` once the band is fully revealed.
 
 ### Module Structure for Landing (`src/lib/landing/` & `src/components/landing/`)
 - `src/lib/landing/scroll.ts` (+ unit tests): pure scroll math (`clamp01`, `sceneProgress`, `stepIndex`, `lerp`, `stationProgress`, `folioPoseForProgress`).
 - `src/components/landing/smooth-scroll.tsx`: `Lenis` smooth scroll (disabled on reduced motion).
-- `src/components/landing/landing-splash.tsx`: crisp `750ms` editorial splash intro handing off seamlessly into the hero.
+- `src/components/landing/landing-splash.tsx`: `1500ms` splash hold plus `700ms` FLIP morph into the navbar brand and hero folio slot (FLIP math in `src/lib/landing/flip.ts` + unit tests).
 - `src/components/landing/living-claim-folio.tsx`: the persistent, scroll-choreographed paper healthcare insurance dossier + ClaimSmart seal that travels from splash to footer.
 - `src/components/landing/landing-header.tsx`: flush top navbar morphing into a centered floating capsule navbar on scroll.
 - `src/components/landing/landing-overview.tsx`: Hero + scroll-scrubbed Pre-Payment Gap manifesto.
@@ -258,7 +260,7 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
 ## 5. Area 2: Operational Workspaces (`/coder`, `/auditor`, `/fhir-inspector`)
 
 Workspaces operate in **Calm Audit Ledger** mode (`ENERGY 1 / RHYTHM 2 / MOTION 1`):
-- **Layout:** Collapsible `AppShell` sidebar on desktop, clean drawer on mobile, crisp `.ws-sheet` sheets on `--bg-canvas`, and **one inverse focal card (`--bg-inverse`) per view** for the primary decision readout (risk score, tier, tariff variance).
+- **Layout:** Collapsible `AppShell` sidebar on desktop (workspace content centered in `<main>` at `max-width: 80rem` with `16 / 24 / 32px` side padding, so left and right margins stay equal with the sidebar expanded or collapsed), clean drawer on mobile, crisp `.ws-sheet` sheets on `--bg-canvas`, and **one inverse focal card (`--bg-inverse`) per view** for the primary decision readout (risk score, tier, tariff variance).
 - **Tables & Filters:** `.data-table` editorial tables with hairline dividers, `tabular-nums` alignment, segmented filter pills (`SlidingTabs`), and explicit separation between **Risk Tier (`Payer review 60-100`)** and **Workflow Status (`Needs decision` vs `Resolved`)**.
 - **AI Status Clarity:** Gemini Flash narrative extraction and query drafting always display explicit live status (`Gemini Live`, `Gemini ready`, `Gemini fallback`, or `Lexicon only`) and never obscure deterministic risk scoring.
 - **Evidence Visualization:** Interactive SVG `EvidenceGraph` with directional signal edges on flagged contradictions, keyboard-accessible node selection, and responsive mobile fallback.

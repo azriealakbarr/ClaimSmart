@@ -309,7 +309,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </p>
 
         <main id="main-content" tabIndex={-1} className="app-main">
-          {children}
+          <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">{children}</div>
         </main>
 
         <footer className="app-footer">

@@ -727,11 +727,15 @@
   }
 }
 
+/* main spans the whole workspace column; its inner wrapper (max-w-7xl mx-auto px-4/6/8 in
+   app-shell.tsx) keeps equal left and right margins with the sidebar expanded, collapsed, or
+   mid-transition. */
 .app-main {
   flex: 1;
   width: 100%;
-  max-width: 1600px;
-  padding: 24px;
+  min-width: 0;
+  padding-block: 24px;
+  overflow-x: clip;
 }
 
 .app-main:focus {
@@ -825,7 +829,7 @@
   }
 
   .app-main {
-    padding: 16px;
+    padding-block: 16px;
   }
 
   .app-footer {
@@ -2727,7 +2731,9 @@ html[data-theme="dark"]:has(.landing) {
   }
 }
 
-/* Splash: 750ms opening beat over the hero, never in the layout or the input path */
+/* Splash: 1500ms hold, then a 700ms FLIP flight into the navbar brand and the hero folio slot.
+   Fixed overlay, so it never moves layout. Before hydration it ignores input and a 4s CSS
+   failsafe lifts it; once armed by landing-splash.tsx a click skips it. */
 .landing-splash {
   position: fixed;
   inset: 0;
@@ -2736,9 +2742,15 @@ html[data-theme="dark"]:has(.landing) {
   place-content: center;
   justify-items: center;
   gap: 28px;
+  overflow: hidden;
   background-color: var(--lp-paper);
   pointer-events: none;
-  animation: splash-lift 750ms var(--ease-standard) both;
+  animation: splash-failsafe 400ms var(--ease-standard) 4s forwards;
+}
+
+.landing-splash[data-armed] {
+  pointer-events: auto;
+  animation: none;
 }
 
 .splash-lockup {
@@ -2748,10 +2760,17 @@ html[data-theme="dark"]:has(.landing) {
 }
 
 .splash-seal {
+  display: block;
   width: 76px;
   height: 76px;
   color: var(--lp-teal);
-  animation: splash-seal 750ms var(--ease-standard) both;
+  animation: splash-seal 700ms var(--ease-standard) both;
+}
+
+.splash-seal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .splash-word {
@@ -2760,7 +2779,8 @@ html[data-theme="dark"]:has(.landing) {
   font-size: 44px;
   line-height: 1;
   letter-spacing: -0.02em;
-  animation: splash-rise 750ms var(--ease-standard) both;
+  white-space: nowrap;
+  animation: splash-rise 560ms var(--ease-standard) 160ms both;
 }
 
 .splash-word-sans {
@@ -2777,13 +2797,10 @@ html[data-theme="dark"]:has(.landing) {
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  animation: splash-rise 750ms var(--ease-standard) both;
+  animation: splash-rise 560ms var(--ease-standard) 300ms both;
 }
 
 .splash-sheet {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   width: 132px;
   aspect-ratio: 3 / 4;
   padding: 16px 14px;
@@ -2791,7 +2808,14 @@ html[data-theme="dark"]:has(.landing) {
   border-radius: 10px;
   background-color: var(--lp-surface);
   box-shadow: var(--lp-shadow-folio);
-  animation: splash-sheet 750ms var(--ease-standard) both;
+  transform: rotate(-3deg);
+  animation: splash-sheet 700ms var(--ease-standard) 240ms both;
+}
+
+.splash-sheet-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .splash-sheet-id {
@@ -2810,52 +2834,41 @@ html[data-theme="dark"]:has(.landing) {
   width: 60%;
 }
 
-@keyframes splash-lift {
-  0%,
-  64% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
+@keyframes splash-failsafe {
+  to {
     opacity: 0;
-    transform: translateY(-3%);
     visibility: hidden;
   }
 }
 
 @keyframes splash-seal {
-  0% {
+  from {
     opacity: 0;
     transform: rotate(-50deg) scale(0.82);
   }
-  40%,
-  100% {
+  to {
     opacity: 1;
     transform: none;
   }
 }
 
 @keyframes splash-rise {
-  0%,
-  14% {
+  from {
     opacity: 0;
     transform: translateY(10px);
   }
-  48%,
-  100% {
+  to {
     opacity: 1;
     transform: none;
   }
 }
 
 @keyframes splash-sheet {
-  0%,
-  20% {
+  from {
     opacity: 0;
     transform: translateY(24px) rotate(-8deg);
   }
-  60%,
-  100% {
+  to {
     opacity: 1;
     transform: rotate(-3deg);
   }
@@ -2863,6 +2876,16 @@ html[data-theme="dark"]:has(.landing) {
 
 body:has(:target) .landing-splash {
   display: none;
+}
+
+/* While the splash holds and flies, its landing counterparts wait invisible under it, then
+   cross-fade in as the flight lands. */
+html:is([data-splash="hold"], [data-splash="morph"]) :is([data-splash-brand-target], [data-splash-folio-target] > .lf-folio) {
+  opacity: 0;
+}
+
+html[data-splash="handoff"] :is([data-splash-brand-target], [data-splash-folio-target] > .lf-folio) {
+  transition: opacity 200ms linear;
 }
 
 /* Living Claim Folio: 3:4 paper sheet, every size in cqw so any width is a pure scale */
@@ -4306,17 +4329,10 @@ body:has(:target) .landing-splash {
 
 .lf-footer-navs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: 32px;
   margin-top: 56px;
   padding-top: 24px;
   border-top: 1px solid rgb(255 255 255 / 0.22);
-}
-
-.lf-footer-navs nav {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
 }
 
 .lf-footer-nav-title {
@@ -4329,17 +4345,57 @@ body:has(:target) .landing-splash {
   text-transform: uppercase;
 }
 
+.lf-footer-nav-list {
+  display: grid;
+  justify-items: start;
+  row-gap: 6px;
+}
+
+/* Six section links as two columns of three, so Sections is as tall as the three Workspaces */
+.lf-footer-nav-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  gap: 6px 28px;
+}
+
+@media (min-width: 640px) {
+  .lf-footer-navs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 28px;
+  }
+}
+
+/* Centered on the full band; tracking relaxed so L and A no longer touch. The text span carries
+   the trailing tracking back so the ink, not the advance box, sits on the center line. */
 .lf-footer-word {
+  --word-track: -0.01em;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
   margin-top: 56px;
   color: rgb(255 255 255 / 0.94);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 14.6vw;
+  font-size: 13.6vw;
   font-weight: 800;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1;
   line-height: 0.8;
-  letter-spacing: -0.065em;
+  letter-spacing: var(--word-track);
   text-align: center;
   white-space: nowrap;
-  transform: translate3d(calc((1 - var(--scene-p, 1)) * 14vw), 0, 0);
+}
+
+.lf-footer-word-text {
+  display: block;
+  flex: none;
+  margin-right: calc(var(--word-track) * -1);
+  transform: translate3d(calc((1 - var(--scene-p, 1)) * 6vw), 0, 0);
+}
+
+.lf-footer-word-l {
+  margin-right: 0.025em;
 }
 
 .lf-footer-base {
@@ -4555,7 +4611,7 @@ body:has(:target) .landing-splash {
   }
 
   .lc-figure,
-  .lf-footer-word {
+  .lf-footer-word-text {
     transform: none;
   }
 }

@@ -71,9 +71,11 @@ export function LandingHeader() {
   return (
     <header ref={headerRef} className="lh" data-floating={floating}>
       <div className="lh-bar">
-        <Link href="/" className="lh-brand" aria-label="ClaimSmart home">
+        <Link href="/" className="lh-brand" aria-label="ClaimSmart home" data-splash-brand-target="">
           <BrandMark />
-          <span className="lh-brand-name">ClaimSmart</span>
+          <span className="lh-brand-name" data-splash-brand-name="">
+            ClaimSmart
+          </span>
         </Link>
 
         <nav aria-label="Page sections" className="lh-links">
