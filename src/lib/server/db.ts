@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -23,12 +24,19 @@ import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
 
 /**
  * Sandbox persistence on the built-in `node:sqlite` driver (no native build step).
- * `CLAIMSMART_DB_PATH` selects the file; `:memory:` gives isolated test databases.
+ * `CLAIMSMART_DB_PATH` selects the file; `:memory:` gives isolated test databases. On Vercel
+ * (`VERCEL=1`) the project directory is read-only, so the default moves to the writable
+ * `/tmp`. That file belongs to one function instance: clients read whole snapshots from one
+ * request and keep their own writes (see the session overlay in `live-adapter.ts`).
  * The audit log is append-only: SQLite triggers abort any UPDATE or DELETE, and only
  * `resetToGoldenSeed()` drops and recreates the table.
  */
 
-const DEFAULT_DB_PATH = join(process.cwd(), ".data", "claimsmart.sqlite");
+function defaultDbPath(): string {
+  return process.env.VERCEL === "1"
+    ? join(tmpdir(), "claimsmart.sqlite")
+    : join(process.cwd(), ".data", "claimsmart.sqlite");
+}
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS sandbox_meta (
@@ -147,7 +155,7 @@ let connection: DatabaseSync | null = null;
 function db(): DatabaseSync {
   if (connection) return connection;
 
-  const path = process.env.CLAIMSMART_DB_PATH || DEFAULT_DB_PATH;
+  const path = process.env.CLAIMSMART_DB_PATH || defaultDbPath();
   if (path !== ":memory:") {
     mkdirSync(dirname(path), { recursive: true });
   }

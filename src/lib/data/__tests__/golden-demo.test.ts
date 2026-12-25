@@ -9,7 +9,8 @@ import { POST as postReset } from "@/app/api/v1/demo/reset/route";
 import { GET as getEvents } from "@/app/api/v1/events/route";
 import { POST as postRole } from "@/app/api/v1/session/role/route";
 import { GET as getSession } from "@/app/api/v1/session/route";
-import { createLiveAdapter, type EventSourceLike } from "@/lib/data/live-adapter";
+import { GET as getSnapshot } from "@/app/api/v1/snapshot/route";
+import { createLiveAdapter } from "@/lib/data/live-adapter";
 import { createMemoryStorage, createMockAdapter } from "@/lib/data/mock-adapter";
 import {
   DataError,
@@ -51,11 +52,16 @@ const ROUTES: { pattern: RegExp; methods: Record<string, RouteHandler> }[] = [
   { pattern: /^\/api\/v1\/session\/role$/, methods: { POST: postRole } },
   { pattern: /^\/api\/v1\/session$/, methods: { GET: getSession } },
   { pattern: /^\/api\/v1\/demo\/reset$/, methods: { POST: postReset } },
+  { pattern: /^\/api\/v1\/snapshot$/, methods: { GET: getSnapshot } },
+  { pattern: /^\/api\/v1\/events$/, methods: { GET: getEvents } },
 ];
+
+/** Short poll interval so the two-tab sync steps finish quickly. */
+const TEST_POLL_MS = 25;
 
 interface Browser {
   fetch: typeof fetch;
-  createEventSource: (url: string) => EventSourceLike;
+  pollIntervalMs: number;
 }
 
 function createBrowser(): Browser {
@@ -90,50 +96,7 @@ function createBrowser(): Browser {
     return response;
   };
 
-  /** Reads the real SSE route body and dispatches `open` plus one listener call per named event. */
-  const createEventSource = (url: string): EventSourceLike => {
-    const listeners = new Map<string, Set<(event: { data?: unknown }) => void>>();
-    const controller = new AbortController();
-    const emit = (type: string, data?: string) =>
-      listeners.get(type)?.forEach((listener) => listener({ data }));
-
-    void (async () => {
-      const response = await getEvents(
-        new Request(new URL(url, ORIGIN), { headers: withCookies(new Headers()), signal: controller.signal })
-      );
-      if (!response.body) return;
-      emit("open");
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      for (;;) {
-        const chunk = await reader.read().catch(() => ({ done: true, value: undefined }));
-        if (chunk.done) return;
-        buffer += decoder.decode(chunk.value, { stream: true });
-        let boundary = buffer.indexOf("\n\n");
-        while (boundary >= 0) {
-          const frame = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-          const lines = frame.split("\n");
-          const type = lines.find((line) => line.startsWith("event: "))?.slice("event: ".length);
-          const data = lines.find((line) => line.startsWith("data: "))?.slice("data: ".length);
-          if (type) emit(type, data);
-          boundary = buffer.indexOf("\n\n");
-        }
-      }
-    })();
-
-    return {
-      addEventListener(type, listener) {
-        const set = listeners.get(type) ?? new Set();
-        set.add(listener);
-        listeners.set(type, set);
-      },
-      close: () => controller.abort(),
-    };
-  };
-
-  return { fetch: browserFetch, createEventSource };
+  return { fetch: browserFetch, pollIntervalMs: TEST_POLL_MS };
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +191,7 @@ interface Harness {
 
 const HARNESSES: Harness[] = [
   {
-    label: "api mode (/api/v1 + SQLite + SSE)",
+    label: "api mode (/api/v1 + SQLite + event polling)",
     openTwoTabs: () => {
       const browser = createBrowser();
       return [createLiveAdapter(browser), createLiveAdapter(browser)];
