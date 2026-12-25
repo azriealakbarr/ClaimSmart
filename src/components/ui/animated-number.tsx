@@ -8,7 +8,7 @@
  */
 import React, { useLayoutEffect, useRef } from "react";
 
-export type NumberFormat = "integer" | "usd" | "usd-delta" | "percent" | "year";
+type NumberFormat = "integer" | "usd" | "usd-delta" | "percent" | "year";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 

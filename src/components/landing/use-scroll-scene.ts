@@ -1,99 +1,58 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  REDUCED_MOTION_QUERY,
+  TRAVEL_QUERY,
+  pinnedStepTop,
+  scrollProgress,
+  stepIndex,
+  stepProgress,
+  type SceneMode,
+} from "@/lib/landing/scroll";
 
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-/**
- * How a scene converts its position into `--scene-p`:
- * - `midline`: share of the scene the viewport midline has passed (chapters, in-flow text).
- * - `pinned`: share of the sticky run, 0 while the top sits at or below the viewport top and 1
- *   once the bottom reaches the viewport bottom (tall stage with a `sticky top-0` frame).
- * - `stage`: 0 when the top reaches the midline, 1 when the bottom reaches the viewport bottom,
- *   so a sticky report finishes exactly as its pin releases and a short stack still completes.
- * - `through`: 0 when the top enters at the viewport bottom, 1 when the bottom leaves at the top.
- */
-export type SceneMode = "midline" | "pinned" | "stage" | "through";
-
-/** Clamps any number to 0..1. Non-finite input reads as 0. */
-export function clamp01(value: number): number {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(1, Math.max(0, value));
+/** Live `matchMedia` result; renders only when the query flips. Server and first paint read `false`. */
+export function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const list = window.matchMedia(query);
+      list.addEventListener("change", onChange);
+      return () => list.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(query).matches,
+    () => false
+  );
 }
 
 /**
- * Share of a scene that the viewport midline has passed.
- * 0 while the scene top sits below the midline, 1 once its bottom is above it.
+ * Calls `onFrame(progress)` at most once per animation frame while the page scrolls or resizes.
+ * `mode` applies under the desktop travel layout and `compactMode` everywhere else (mobile or
+ * reduced motion). Reduced motion always reports 1 so every scrubbed element shows settled.
  */
-export function sceneProgress(top: number, height: number, viewportHeight: number): number {
-  if (!Number.isFinite(height) || height <= 0) return 0;
-  return clamp01((viewportHeight / 2 - top) / height);
-}
-
-/** Progress (0..1) of a scene for any `SceneMode`. Degenerate travel distances read as 0 or 1. */
-export function scrollProgress(mode: SceneMode, top: number, height: number, viewportHeight: number): number {
-  if (!Number.isFinite(height) || height <= 0) return 0;
-  switch (mode) {
-    case "pinned": {
-      const travel = height - viewportHeight;
-      return travel > 0 ? clamp01(-top / travel) : top <= 0 ? 1 : 0;
-    }
-    case "stage": {
-      const travel = height - viewportHeight / 2;
-      return travel > 0 ? clamp01((viewportHeight / 2 - top) / travel) : top <= viewportHeight / 2 ? 1 : 0;
-    }
-    case "through":
-      return clamp01((viewportHeight - top) / (viewportHeight + height));
-    default:
-      return sceneProgress(top, height, viewportHeight);
-  }
-}
-
-/** Discrete step (0..stepCount-1) for a progress value; equal-height bands. */
-export function stepIndex(progress: number, stepCount: number): number {
-  const count = Math.floor(stepCount);
-  if (!Number.isFinite(count) || count < 1) return 0;
-  return Math.min(count - 1, Math.floor(clamp01(progress) * count));
-}
-
-/** Scene `top` (viewport px) that puts the midline at the centre of a step band. */
-export function stepTargetTop(
-  step: number,
-  stepCount: number,
-  height: number,
-  viewportHeight: number
-): number {
-  const count = Math.max(1, Math.floor(stepCount));
-  const clamped = Math.min(count - 1, Math.max(0, Math.floor(step)));
-  return viewportHeight / 2 - ((clamped + 0.5) / count) * height;
-}
-
-/**
- * Scroll-linked scene. Writes `--scene-p` (0..1) on the element every animation
- * frame without React renders, and re-renders only when the step changes.
- * Under reduced motion `--scene-p` is pinned to 1 and step jumps are instant.
- */
-export function useScrollScene<T extends HTMLElement>(stepCount: number, mode: SceneMode = "midline") {
+export function useScrollFrame<T extends HTMLElement>(
+  onFrame: (progress: number, element: T) => void,
+  mode: SceneMode,
+  compactMode: SceneMode = mode
+) {
   const ref = useRef<T | null>(null);
-  const lastStep = useRef(0);
-  const [activeStep, setActiveStep] = useState(0);
+  const callback = useRef(onFrame);
+
+  useEffect(() => {
+    callback.current = onFrame;
+  }, [onFrame]);
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const motion = window.matchMedia(REDUCED_MOTION_QUERY);
+    const reduced = window.matchMedia(REDUCED_MOTION_QUERY);
+    const travel = window.matchMedia(TRAVEL_QUERY);
     let frame = 0;
 
     const update = () => {
       frame = 0;
       const rect = element.getBoundingClientRect();
-      const progress = motion.matches ? 1 : scrollProgress(mode, rect.top, rect.height, window.innerHeight);
-      element.style.setProperty("--scene-p", progress.toFixed(4));
-      const next = stepIndex(progress, stepCount);
-      if (next !== lastStep.current) {
-        lastStep.current = next;
-        setActiveStep(next);
-      }
+      const active = travel.matches ? mode : compactMode;
+      const progress = reduced.matches ? 1 : scrollProgress(active, rect.top, rect.height, window.innerHeight);
+      callback.current(progress, element);
     };
-
     const schedule = () => {
       if (frame === 0) frame = window.requestAnimationFrame(update);
     };
@@ -101,25 +60,58 @@ export function useScrollScene<T extends HTMLElement>(stepCount: number, mode: S
     schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
-    motion.addEventListener("change", schedule);
+    reduced.addEventListener("change", schedule);
+    travel.addEventListener("change", schedule);
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
-      motion.removeEventListener("change", schedule);
+      reduced.removeEventListener("change", schedule);
+      travel.removeEventListener("change", schedule);
     };
-  }, [stepCount, mode]);
+  }, [mode, compactMode]);
 
+  return ref;
+}
+
+/**
+ * Scroll-linked scene. Writes `--scene-p` (0..1) and `--step-p` (0..1 inside the current step) on
+ * the element every frame without React renders, and re-renders only when the step changes.
+ */
+export function useScrollScene<T extends HTMLElement>(
+  stepCount: number,
+  mode: SceneMode,
+  compactMode: SceneMode = mode
+) {
+  const lastStep = useRef(0);
+  const [activeStep, setActiveStep] = useState(0);
+
+  const onFrame = useCallback(
+    (progress: number, element: T) => {
+      element.style.setProperty("--scene-p", progress.toFixed(4));
+      element.style.setProperty("--step-p", stepProgress(progress, stepCount).toFixed(4));
+      const next = stepIndex(progress, stepCount);
+      if (next !== lastStep.current) {
+        lastStep.current = next;
+        setActiveStep(next);
+      }
+    },
+    [stepCount]
+  );
+
+  const ref = useScrollFrame<T>(onFrame, mode, compactMode);
+
+  /** Scrolls a pinned scene so its progress lands in the middle of `step`. */
   const scrollToStep = useCallback(
     (step: number) => {
       const element = ref.current;
       if (!element) return;
       const rect = element.getBoundingClientRect();
-      const target = stepTargetTop(step, stepCount, rect.height, window.innerHeight);
+      const target = pinnedStepTop(step, stepCount, rect.height, window.innerHeight);
       const instant = window.matchMedia(REDUCED_MOTION_QUERY).matches;
       window.scrollTo({ top: window.scrollY + rect.top - target, behavior: instant ? "auto" : "smooth" });
     },
-    [stepCount]
+    [ref, stepCount]
   );
 
   return { ref, activeStep, scrollToStep };

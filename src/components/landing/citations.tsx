@@ -25,18 +25,13 @@ export const REFERENCES = [
   },
 ] as const;
 
-/** Superscript link to the numbered entry in the References colophon. */
+/** Superscript link to the numbered entry in the References colophon (44px hit area, inline glyph). */
 export function Cite({ n }: { n: number }) {
   const ref = REFERENCES[n - 1];
   if (!ref) return null;
   return (
-    <sup className="font-mono-code ml-0.5 text-[11px] font-semibold">
-      <a
-        href={`#${ref.id}`}
-        aria-label={`Reference ${n}`}
-        className="rule-link inline-flex min-h-[24px] min-w-[24px] items-center justify-center"
-        style={{ color: "var(--accent-primary)" }}
-      >
+    <sup className="cite">
+      <a href={`#${ref.id}`} aria-label={`Reference ${n}`} className="cite-link">
         [{n}]
       </a>
     </sup>

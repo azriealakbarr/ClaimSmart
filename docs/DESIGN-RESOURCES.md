@@ -39,8 +39,7 @@ The registries could not be reached from the build sandbox, so each primitive wa
 
 - `src/components/ui/animated-number.tsx`: React Bits `CountUp` / NumberFlow pattern, rAF tween written into the text node.
 - `src/components/ui/sliding-tabs.tsx`: 21st.dev / shadcn sliding indicator, `ResizeObserver` + `translate3d`.
-- `src/components/ui/spotlight-card.tsx`: 21st.dev / Aceternity spotlight, teal `--spotlight-*` tokens only.
-- `src/components/ui/fhir-marquee.tsx`: Magic UI `Marquee`, CSS-only loop that pauses on hover.
+- `src/components/ui/spotlight-card.tsx`: 21st.dev / Aceternity spotlight, teal `--spotlight-*` tokens only (workspaces only; banned on `/` by `docs/08-DESIGN.md` v2.0).
 - `src/components/ui/signal-beam.tsx`: Magic UI `AnimatedBeam`, `pathLength={1}` dash pulse.
 - `lenis` (approved package) in `src/components/landing/smooth-scroll.tsx`.
 
@@ -48,7 +47,7 @@ The registries could not be reached from the build sandbox, so each primitive wa
 
 | Surface / Phase | Clinical & Editorial Need | Recommended Pattern / Resource |
 | --- | --- | --- |
-| **Landing (`/`)** | Full-viewport clinical opening chamber, scroll-linked `--scene-p` manifesto reveal, interactive `PreAuditDossier`, sticky 4-stage FHIR walkthrough, monumental deep-teal closing band | Native `useScrollScene` + `requestAnimationFrame` CSS `--scene-p`, architectural radial ceiling light, React Bits count-up patterns, Tailark / Magic UI structural rhythm |
+| **Landing (`/`)** | Editorial splash, traveling Living Claim Folio, scroll-scrubbed manifesto, pinned Audit Specimen with routing line-art, hairline Published Context, comparison ledger and workspace index, deep-teal closing band | Native `useScrollScene` + `requestAnimationFrame` CSS `--scene-p`, pure scroll math in `src/lib/landing/scroll.ts`, React Bits count-up patterns |
 | **Coder Pre-Audit (`/coder`)** | Live clinical evidence checklist, DRG upcoding fix simulation, optional Gemini Flash extraction chip, physician query composer | Native ClaimSmart primitives, Cult UI AI-status patterns, tabular-num score meter |
 | **Payer Auditor Queue (`/auditor`)** | High-density triage ledger, interactive SVG `EvidenceGraph`, workflow status vs risk tier separation, CSV export | `.data-table` editorial ledger, ReUI / shadcn table patterns, keyboard-accessible filter pills |
 | **FHIR & Privacy Inspector (`/fhir-inspector`)** | Live HL7 FHIR R4 Zod validator, triggered rule findings breakdown, salted SHA-256 pseudonymization workbench | Native monospace workbench, accessible `aria-live` validation status bar |

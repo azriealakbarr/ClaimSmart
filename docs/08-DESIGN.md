@@ -215,7 +215,7 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
 
 2. **`Audit Specimen with Deterministic Routing Flow` (`#walkthrough`):**
    - Full-bleed **Soft Clinical Mist** band (`#E6EFEA` light / `#101B1D` dark).
-   - Pinned scroll-choreographed stage (`useScrollScene(4)`): the **Living Claim Folio** docks into the interactive **Audit Specimen** workbench, unfolding its real deterministic layers computed live via `auditClaimBundle()` on `CLM-2026-0104`:
+   - Pinned scroll-choreographed stage (`useScrollScene(4, "pinned")`): the **Living Claim Folio** docks into the interactive **Audit Specimen** workbench, unfolding its real deterministic layers computed live via `auditClaimBundle()` on `CLM-2026-0104`:
      1. `01 · Privacy Gate` (Salted SHA-256 pseudonym token before cross-claim indexing),
      2. `02 · Clinical-Code Evidence Matcher` (`R57.1` vs `BP 118/76`, `Lactate 1.1`, discharge narrative negation),
      3. `03 · Cross-Facility & HIRA DUR Gate` (overlap timeline + duplicate active ingredient / 30-day refill / DDI checks),
@@ -241,7 +241,7 @@ Instead of static disconnected sections, the **Living Claim Folio + ClaimSmart e
    - Full-bleed Deep Clinical Teal (`#0B5D5B`) architectural footer where the **Living Claim Folio + ClaimSmart Seal** settles cleanly beside the `Instrument Serif` closing call to action (`"Verify clinical evidence before adjudication, not after denial."`), solid white primary CTA, structured workspace/section links, and an oversized edge-to-edge **`CLAIMSMART`** wordmark with subtle scroll parallax.
 
 ### Module Structure for Landing (`src/lib/landing/` & `src/components/landing/`)
-- `src/lib/landing/scroll.ts` (+ unit tests): pure scroll math (`clamp01`, `sceneProgress`, `stepIndex`, `lerp`, `folioTransformForScroll`).
+- `src/lib/landing/scroll.ts` (+ unit tests): pure scroll math (`clamp01`, `sceneProgress`, `stepIndex`, `lerp`, `stationProgress`, `folioPoseForProgress`).
 - `src/components/landing/smooth-scroll.tsx`: `Lenis` smooth scroll (disabled on reduced motion).
 - `src/components/landing/landing-splash.tsx`: crisp `750ms` editorial splash intro handing off seamlessly into the hero.
 - `src/components/landing/living-claim-folio.tsx`: the persistent, scroll-choreographed paper healthcare insurance dossier + ClaimSmart seal that travels from splash to footer.
