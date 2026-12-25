@@ -1,24 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, RotateCcw, Stethoscope } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { RotateCcw, Stethoscope } from "lucide-react";
 import { SimulatedSandboxBadge } from "@/components/shell/sandbox-badge";
-import { DossierStamp, FhirRefTag, RiskTierBadge } from "@/components/ui/risk-badge";
+import { DossierStamp, RiskTierBadge } from "@/components/ui/risk-badge";
+import { clamp01 } from "@/components/landing/use-scroll-scene";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
-import {
-  applySuggestedClinicalFix,
-  auditClaimBundle,
-  fixActionLabel,
-} from "@/lib/engine/audit-claim";
+import { applySuggestedClinicalFix, auditClaimBundle } from "@/lib/engine/audit-claim";
 import { TIER_1_MIN_SCORE, TIER_2_MIN_SCORE } from "@/lib/engine/risk-tiers";
+import type { ClaimBundle } from "@/lib/fhir/schemas";
 
-const DOSSIER_CLAIMS = [
-  { id: "CLM-2026-0104", tag: "Upcoding", alignable: true },
-  { id: "CLM-2026-0109", tag: "Overlap + DUR", alignable: false },
-  { id: "CLM-2026-0115", tag: "Drug clash", alignable: true },
-] as const;
-
-type DossierClaimId = (typeof DOSSIER_CLAIMS)[number]["id"];
+const DOSSIER_CLAIM_ID = "CLM-2026-0104";
+const SUBMITTED = GOLDEN_CLAIM_BUNDLES.find((b) => b.claim.claimId === DOSSIER_CLAIM_ID);
 
 const TONE_FILL = {
   fast: "var(--tier-fast-fg)",
@@ -28,28 +21,48 @@ const TONE_FILL = {
 
 const usd = (value: number) => `$${value.toLocaleString("en-US")}`;
 
+/** Eases a displayed integer toward `target` (cubic out). Jumps under reduced motion. */
+function useTweenedNumber(target: number, durationMs = 560): number {
+  const [value, setValue] = useState(target);
+  const shown = useRef(target);
+
+  useEffect(() => {
+    const from = shown.current;
+    if (from === target) return;
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : durationMs;
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = duration === 0 ? 1 : clamp01((now - start) / duration);
+      const next = from + (target - from) * (1 - (1 - t) ** 3);
+      shown.current = next;
+      setValue(Math.round(next));
+      if (t < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [target, durationMs]);
+
+  return value;
+}
+
+function observationValue(bundle: ClaimBundle, code: string) {
+  return bundle.observations.find((o) => o.code === code);
+}
+
 export function PreAuditDossier() {
-  const [claimId, setClaimId] = useState<DossierClaimId>("CLM-2026-0104");
-  const [aligned, setAligned] = useState(false);
+  const [fixed, setFixed] = useState(false);
   const [evalMs, setEvalMs] = useState<number | null>(null);
 
-  const activeIndex = DOSSIER_CLAIMS.findIndex((c) => c.id === claimId);
-  const activeMeta = DOSSIER_CLAIMS[activeIndex] ?? DOSSIER_CLAIMS[0];
-
-  const submitted = useMemo(
-    () => GOLDEN_CLAIM_BUNDLES.find((b) => b.claim.claimId === claimId) ?? null,
-    [claimId]
-  );
-
   const submittedReport = useMemo(
-    () => (submitted ? auditClaimBundle(submitted, HISTORICAL_CLAIM_LEDGER) : null),
-    [submitted]
+    () => (SUBMITTED ? auditClaimBundle(SUBMITTED, HISTORICAL_CLAIM_LEDGER) : null),
+    []
   );
 
   const bundle = useMemo(() => {
-    if (!submitted || !aligned || !submittedReport?.suggestedFix) return submitted;
-    return applySuggestedClinicalFix(submitted, submittedReport.suggestedFix);
-  }, [submitted, aligned, submittedReport]);
+    if (!SUBMITTED || !fixed || !submittedReport?.suggestedFix) return SUBMITTED;
+    return applySuggestedClinicalFix(SUBMITTED, submittedReport.suggestedFix);
+  }, [fixed, submittedReport]);
 
   const report = useMemo(
     () => (bundle ? auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER) : null),
@@ -63,30 +76,48 @@ export function PreAuditDossier() {
     setEvalMs(performance.now() - started);
   }, [bundle]);
 
-  if (!bundle || !report) return null;
+  const score = useTweenedNumber(report?.totalScore ?? 0);
+  const tariff = useTweenedNumber(bundle?.claim.claimedTariffUsd ?? 0);
+
+  if (!SUBMITTED || !submittedReport || !bundle || !report) return null;
+
+  const upgradeCodes = submittedReport.suggestedFix?.removeConditionIcd10Codes ?? [];
+  const flagged = SUBMITTED.conditions.find((c) => upgradeCodes.includes(c.icd10Code));
+  const flaggedFinding = submittedReport.findings.find((f) => flagged && f.id.endsWith(flagged.icd10Code));
+  const corrected = SUBMITTED.claim.claimedTariffUsd - bundle.claim.claimedTariffUsd;
+
+  const systolic = observationValue(SUBMITTED, "systolic_bp");
+  const diastolic = observationValue(SUBMITTED, "diastolic_bp");
+  const heartRate = observationValue(SUBMITTED, "heart_rate");
+  const lactate = observationValue(SUBMITTED, "lactate");
+  const shockQuote = submittedReport.clinicalSignals.evidenceQuotes.find((q) => /shock/i.test(q));
+
+  const evidence = [
+    systolic && diastolic
+      ? { label: `BP ${systolic.valueNumber}/${diastolic.valueNumber}`, ref: `Observation/${systolic.id}` }
+      : null,
+    heartRate ? { label: `HR ${heartRate.valueNumber}`, ref: `Observation/${heartRate.id}` } : null,
+    lactate ? { label: `Lactate ${lactate.valueNumber}`, ref: `Observation/${lactate.id}` } : null,
+    shockQuote ? { label: `"${shockQuote}"`, ref: `Composition/${SUBMITTED.composition.id}` } : null,
+  ].filter((item): item is { label: string; ref: string } => item !== null);
 
   const satisfied = report.evidenceChecklist.filter((e) => e.satisfied).length;
-  const canAlign = activeMeta.alignable && (aligned || submittedReport?.suggestedFix);
-  const renderKey = `${claimId}-${aligned ? "aligned" : "submitted"}`;
+  const tone = TONE_FILL[report.tier.tone];
 
   return (
     <article
       aria-labelledby="dossier-title"
       className="ledger-rise relative overflow-hidden"
+      data-fixed={fixed}
       style={{
-        "--stagger": 3,
+        "--stagger": 4,
         backgroundColor: "var(--bg-surface)",
         borderRadius: "var(--radius-md)",
         boxShadow: "var(--shadow-overlay)",
         border: "1px solid var(--border-subtle)",
       }}
     >
-      {/* Dossier margin index bar (identity motif) */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-y-0 left-0 w-1"
-        style={{ backgroundColor: TONE_FILL[report.tier.tone] }}
-      />
+      <div aria-hidden="true" className="dossier-margin absolute inset-y-0 left-0 w-1" style={{ backgroundColor: tone }} />
 
       <header
         className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5 sm:px-6"
@@ -99,208 +130,131 @@ export function PreAuditDossier() {
       </header>
 
       <div className="space-y-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
-        <div>
-          <span className="eyebrow" style={{ color: "var(--text-muted)" }} id="dossier-claim-label">
-            Claim
-          </span>
-          <div
-            role="group"
-            aria-labelledby="dossier-claim-label"
-            className="relative mt-2 grid grid-cols-3 p-1"
-            style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-sm)" }}
-          >
-            <span
-              aria-hidden="true"
-              className="segment-indicator absolute bottom-1 left-1 top-1"
-              style={{
-                width: "calc((100% - 0.5rem) / 3)",
-                transform: `translateX(${activeIndex * 100}%)`,
-                backgroundColor: "var(--bg-surface)",
-                borderRadius: "calc(var(--radius-sm) - 3px)",
-                boxShadow: "0 1px 2px rgba(15, 20, 24, 0.12), 0 0 0 1px var(--border-subtle)",
-              }}
-            />
-            {DOSSIER_CLAIMS.map((c) => {
-              const active = c.id === claimId;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setClaimId(c.id);
-                    setAligned(false);
-                  }}
-                  className="dossier-transition relative z-10 flex min-h-[48px] flex-col items-start justify-center px-2.5 py-1.5 text-left"
-                  style={{
-                    borderRadius: "calc(var(--radius-sm) - 3px)",
-                    color: active ? "var(--text-primary)" : "var(--text-muted)",
-                  }}
-                >
-                  <span className="font-mono-code text-[12px] font-semibold tabular-nums">
-                    {c.id.slice(-4)}
-                  </span>
-                  <span className="text-[12px] font-medium leading-tight">{c.tag}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="space-y-1">
+          <p className="font-mono-code text-[12px]" style={{ color: "var(--text-muted)" }}>
+            {bundle.claim.claimId} · {bundle.encounter.facilityName}
+          </p>
+          <h2 id="dossier-title" className="display-editorial text-[1.3rem] leading-snug">
+            {bundle.claim.drgTitle}
+          </h2>
         </div>
 
-        <div key={renderKey} className="space-y-5">
-          <div className="ledger-rise space-y-1">
-            <p className="font-mono-code text-[12px]" style={{ color: "var(--text-muted)" }}>
-              {bundle.claim.claimId} · {bundle.encounter.facilityName}
+        <div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <p className="flex items-baseline gap-1.5" aria-label={`Risk index ${report.totalScore} of 100`}>
+              <span aria-hidden="true" className="tabular-nums text-[3.25rem] font-bold leading-none tracking-tight">
+                {score}
+              </span>
+              <span aria-hidden="true" className="tabular-nums text-sm font-semibold" style={{ color: "var(--text-muted)" }}>
+                /100
+              </span>
             </p>
-            <h2 id="dossier-title" className="display-editorial text-[1.35rem] leading-snug">
-              {bundle.claim.drgTitle}
-            </h2>
+            <span key={report.tier.code} className="dossier-swap">
+              <RiskTierBadge tier={report.tier} />
+            </span>
           </div>
 
-          <div className="ledger-rise" style={{ "--stagger": 1 }}>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <p className="flex items-baseline gap-1.5" aria-label={`Risk index ${report.totalScore} of 100`}>
-                <span className="tabular-nums text-[3.25rem] font-bold leading-none tracking-tight">
-                  {report.totalScore}
-                </span>
-                <span className="tabular-nums text-sm font-semibold" style={{ color: "var(--text-muted)" }}>
-                  /100
+          <div className="mt-3" aria-hidden="true">
+            <div
+              className="relative h-1.5 overflow-hidden"
+              style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-pill)" }}
+            >
+              <div
+                className="meter-fill absolute inset-0"
+                style={{ transform: `scaleX(${Math.max(report.totalScore, 1) / 100})`, backgroundColor: tone }}
+              />
+            </div>
+            <div className="font-mono-code relative mt-1.5 h-4 text-[11px] tabular-nums" style={{ color: "var(--text-muted)" }}>
+              <span className="absolute left-0">0</span>
+              <span className="absolute -translate-x-1/2" style={{ left: `${TIER_1_MIN_SCORE}%` }}>
+                {TIER_1_MIN_SCORE}
+              </span>
+              <span className="absolute -translate-x-1/2" style={{ left: `${TIER_2_MIN_SCORE}%` }}>
+                {TIER_2_MIN_SCORE}
+              </span>
+              <span className="absolute right-0">100</span>
+            </div>
+          </div>
+          <p className="mt-1 text-[12px]" style={{ color: "var(--text-muted)" }}>
+            Risk index 0 to 100, not fraud probability.
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-2 border-y" style={{ borderColor: "var(--border-subtle)" }}>
+          <div className="py-3 pr-3">
+            <dt className="text-[12px]" style={{ color: "var(--text-muted)" }}>
+              Billed DRG
+            </dt>
+            <dd key={bundle.claim.drgCode} className="dossier-swap font-mono-code mt-1 text-[13px] font-semibold">
+              {bundle.claim.drgCode}
+            </dd>
+          </div>
+          <div className="border-l py-3 pl-4" style={{ borderColor: "var(--border-subtle)" }}>
+            <dt className="text-[12px]" style={{ color: "var(--text-muted)" }}>
+              Claimed tariff
+            </dt>
+            <dd className="tabular-nums mt-0.5 text-xl font-bold" aria-label={usd(bundle.claim.claimedTariffUsd)}>
+              <span aria-hidden="true">{usd(tariff)}</span>
+            </dd>
+          </div>
+        </dl>
+
+        {flagged ? (
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p className="text-[13px] font-semibold">
+                <span className="font-mono-code dossier-code" data-removed={fixed}>
+                  {flagged.icd10Code}
+                </span>{" "}
+                <span className="dossier-code" data-removed={fixed}>
+                  {flagged.display}
                 </span>
               </p>
-              <RiskTierBadge tier={report.tier} />
+              <span key={fixed ? "removed" : "flagged"} className="dossier-swap ws-chip" data-tone={fixed ? "fast" : "crit"}>
+                {fixed ? "Removed before submit" : `Unsupported MCC +${flaggedFinding?.scoreContribution ?? 0}`}
+              </span>
             </div>
-
-            <div className="mt-3" aria-hidden="true">
-              <div
-                className="relative h-1.5 overflow-hidden"
-                style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-pill)" }}
-              >
-                <div
-                  className="meter-fill absolute inset-0"
-                  style={{
-                    transform: `scaleX(${Math.max(report.totalScore, 1) / 100})`,
-                    backgroundColor: TONE_FILL[report.tier.tone],
-                  }}
-                />
-              </div>
-              <div className="font-mono-code relative mt-1.5 h-4 text-[11px] tabular-nums" style={{ color: "var(--text-muted)" }}>
-                <span className="absolute left-0">0</span>
-                <span className="absolute -translate-x-1/2" style={{ left: `${TIER_1_MIN_SCORE}%` }}>
-                  {TIER_1_MIN_SCORE}
-                </span>
-                <span className="absolute -translate-x-1/2" style={{ left: `${TIER_2_MIN_SCORE}%` }}>
-                  {TIER_2_MIN_SCORE}
-                </span>
-                <span className="absolute right-0">100</span>
-              </div>
-            </div>
-            <p className="mt-1 text-[12px]" style={{ color: "var(--text-muted)" }}>
-              Risk index 0 to 100, not fraud probability.
-            </p>
-          </div>
-
-          <div className="ledger-rise" style={{ "--stagger": 2 }}>
-            <DossierStamp
-              satisfiedCount={satisfied}
-              totalCriteriaCount={report.evidenceChecklist.length}
-              tariffVarianceUsd={report.tariffVarianceUsd}
-              rulesEvaluatedCount={report.rulesEvaluatedCount}
-            />
-          </div>
-
-          <dl
-            className="ledger-rise grid grid-cols-2 border-y"
-            style={{ "--stagger": 3, borderColor: "var(--border-subtle)" }}
-          >
-            <div className="py-3 pr-3">
-              <dt className="text-[12px]" style={{ color: "var(--text-muted)" }}>
-                Claimed {bundle.claim.drgCode}
-              </dt>
-              <dd className="tabular-nums mt-0.5 text-xl font-bold">{usd(bundle.claim.claimedTariffUsd)}</dd>
-            </div>
-            <div className="border-l py-3 pl-4" style={{ borderColor: "var(--border-subtle)" }}>
-              <dt className="text-[12px]" style={{ color: "var(--text-muted)" }}>
-                Substantiated {bundle.claim.baseDrgCode}
-              </dt>
-              <dd className="tabular-nums mt-0.5 text-xl font-bold">{usd(bundle.claim.baseTariffUsd)}</dd>
-            </div>
-          </dl>
-
-          <ol className="space-y-3" aria-label="Audit findings">
-            {report.findings.length === 0 ? (
-              <li
-                className="ledger-rise flex items-start gap-2.5 p-3 text-[13px]"
-                style={{
-                  "--stagger": 4,
-                  borderRadius: "var(--radius-sm)",
-                  backgroundColor: "var(--tier-fast-bg)",
-                  color: "var(--tier-fast-fg)",
-                }}
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="font-bold">Substantiated for straight-through payment</p>
-                  <p className="mt-0.5">Diagnoses and prescriptions match FHIR observations and formulary limits.</p>
-                </div>
-              </li>
-            ) : (
-              report.findings.map((finding, index) => (
-                <li
-                  key={finding.id}
-                  className="ledger-rise border-l-2 pl-3"
-                  style={{
-                    "--stagger": 4 + index,
-                    borderColor: "var(--border-strong)",
-                  }}
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-[13px] font-bold leading-snug">{finding.title}</span>
-                    <span
-                      className="font-mono-code tabular-nums shrink-0 text-[12px] font-semibold"
-                      style={{ color: "var(--tier-crit-fg)" }}
-                    >
-                      +{finding.scoreContribution}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[13px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                    {finding.explanation}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {finding.fhirReferences.slice(0, 3).map((ref) => (
-                      <FhirRefTag key={ref} reference={ref} />
-                    ))}
-                  </div>
+            <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Clinical evidence in the FHIR bundle">
+              {evidence.map((item) => (
+                <li key={item.ref} title={item.ref} className="evidence-chip font-mono-code">
+                  {item.label}
                 </li>
-              ))
-            )}
-          </ol>
-        </div>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
-        {canAlign ? (
+        <DossierStamp
+          satisfiedCount={satisfied}
+          totalCriteriaCount={report.evidenceChecklist.length}
+          tariffVarianceUsd={report.tariffVarianceUsd}
+          rulesEvaluatedCount={report.rulesEvaluatedCount}
+        />
+
+        <p aria-live="polite" className="text-[13px] font-semibold" style={{ color: fixed ? "var(--tier-fast-fg)" : "var(--text-muted)" }}>
+          {fixed
+            ? `${usd(corrected)} corrected before submission. Routed ${report.tier.shortLabel.toLowerCase()}.`
+            : `${usd(submittedReport.tariffVarianceUsd)} billed above the substantiated ${SUBMITTED.claim.baseDrgCode}.`}
+        </p>
+
+        {submittedReport.suggestedFix ? (
           <button
             type="button"
-            aria-pressed={aligned}
-            onClick={() => setAligned((v) => !v)}
+            onClick={() => setFixed((v) => !v)}
             className="tactile flex min-h-[46px] w-full items-center justify-center gap-2 border px-4 py-2 text-[13px] font-bold"
             style={{
               borderRadius: "var(--radius-sm)",
-              borderColor: aligned ? "var(--border-strong)" : "var(--accent-primary)",
-              backgroundColor: aligned ? "var(--bg-surface)" : "var(--accent-primary)",
-              color: aligned ? "var(--text-primary)" : "var(--accent-on-primary)",
+              borderColor: fixed ? "var(--border-strong)" : "var(--accent-primary)",
+              backgroundColor: fixed ? "var(--bg-surface)" : "var(--accent-primary)",
+              color: fixed ? "var(--text-primary)" : "var(--accent-on-primary)",
             }}
           >
-            {aligned ? (
+            {fixed ? (
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
             ) : (
               <Stethoscope className="h-4 w-4" aria-hidden="true" />
             )}
-            <span>
-              {aligned
-                ? "Restore Submitted Claim"
-                : submittedReport?.suggestedFix
-                  ? fixActionLabel(submittedReport.suggestedFix, bundle.claim.drgCode)
-                  : "Apply alignment"}
-            </span>
+            <span>{fixed ? "Reset to upcoded claim" : "Simulate pre-audit fix"}</span>
           </button>
         ) : null}
 
@@ -309,9 +263,7 @@ export function PreAuditDossier() {
           style={{ color: "var(--text-muted)" }}
         >
           <span>{report.engineVersion}</span>
-          <span aria-live="polite">
-            {evalMs === null ? "Evaluating" : `Evaluated in ${evalMs.toFixed(2)} ms on this device`}
-          </span>
+          <span>{evalMs === null ? "Evaluating" : `Evaluated in ${evalMs.toFixed(2)} ms on this device`}</span>
         </p>
       </div>
     </article>

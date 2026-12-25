@@ -39,7 +39,7 @@ The plus is **always teal, never red**. A red cross on white is a protected embl
 
 ### Wiring in the app
 - `src/app/icon.svg` uses the Next.js App Router file convention. Next emits `<link rel="icon" href="/icon.svg" type="image/svg+xml">` on every route, so no `metadata.icons` entry is needed (adding one would duplicate the tag).
-- The header mark in `src/components/shell/site-header.tsx` inlines the small-cut path with `fill="var(--accent-primary)"`, so it follows the Light/Dark theme tokens.
+- The header mark in `src/components/shell/brand-mark.tsx` (used by `src/components/landing/landing-header.tsx` and the AppShell) inlines the small-cut path with `fill="var(--accent-primary)"`, so it follows the Light/Dark theme tokens.
 
 ## 4. Clear space and minimum size
 
