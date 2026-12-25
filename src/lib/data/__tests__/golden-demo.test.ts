@@ -92,9 +92,10 @@ function createBrowser(): Browser {
 
   /** Reads the real SSE route body and dispatches `open` plus one listener call per named event. */
   const createEventSource = (url: string): EventSourceLike => {
-    const listeners = new Map<string, Set<() => void>>();
+    const listeners = new Map<string, Set<(event: { data?: unknown }) => void>>();
     const controller = new AbortController();
-    const emit = (type: string) => listeners.get(type)?.forEach((listener) => listener());
+    const emit = (type: string, data?: string) =>
+      listeners.get(type)?.forEach((listener) => listener({ data }));
 
     void (async () => {
       const response = await getEvents(
@@ -113,11 +114,10 @@ function createBrowser(): Browser {
         while (boundary >= 0) {
           const frame = buffer.slice(0, boundary);
           buffer = buffer.slice(boundary + 2);
-          const type = frame
-            .split("\n")
-            .find((line) => line.startsWith("event: "))
-            ?.slice("event: ".length);
-          if (type) emit(type);
+          const lines = frame.split("\n");
+          const type = lines.find((line) => line.startsWith("event: "))?.slice("event: ".length);
+          const data = lines.find((line) => line.startsWith("data: "))?.slice("data: ".length);
+          if (type) emit(type, data);
           boundary = buffer.indexOf("\n\n");
         }
       }
@@ -280,7 +280,9 @@ describe.each(HARNESSES)("Golden Demo Script, $label", ({ openTwoTabs, syncStatu
     // 3. Align to the base DRG: the stateless preview re-scores the draft to fast-track, writes nothing.
     if (!flagged.report.suggestedFix) throw new Error("0104 must carry a suggested fix");
     const aligned = applySuggestedClinicalFix(flagged.bundle, flagged.report.suggestedFix);
-    const preview = await adapterA.previewClaim(aligned, false);
+    const { report: preview, geminiModelUsed, fallbackReason } = await adapterA.previewClaim(aligned, false);
+    expect(geminiModelUsed).toBeNull();
+    expect(fallbackReason).toBeNull();
     expect(preview.totalScore).toBe(0);
     expect(preview.tier.code).toBe("FAST_TRACK");
     expect(preview.tariffVarianceUsd).toBe(0);

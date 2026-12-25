@@ -193,7 +193,11 @@ export function createMockAdapter(storage: MockStorage = createBrowserStorage())
     },
 
     async previewClaim(bundle) {
-      return auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER);
+      return {
+        report: auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER),
+        geminiModelUsed: null,
+        fallbackReason: null,
+      };
     },
 
     async loadGeminiStatus() {

@@ -7,6 +7,7 @@ import {
   errorMessage,
   type AdjudicationVerdict,
   type DataMode,
+  type PreviewOutcome,
   type QueueItem,
   type SandboxAdapter,
   type SandboxSnapshot,
@@ -14,7 +15,6 @@ import {
   type SyncStatus,
 } from "@/lib/data/types";
 import type { OperatorRole } from "@/lib/demo/operators";
-import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
 import type { ClarificationAudience, ClarificationDraft } from "@/lib/engine/clinical-clarification";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
@@ -43,7 +43,7 @@ interface SandboxContextValue {
     bundle: ClaimBundle,
     useGeminiExtractor: boolean,
     signal?: AbortSignal
-  ) => Promise<ExplainableAuditReport>;
+  ) => Promise<PreviewOutcome>;
   loadGeminiStatus: () => Promise<boolean>;
   draftClarification: (
     bundle: ClaimBundle,

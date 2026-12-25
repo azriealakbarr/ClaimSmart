@@ -8,13 +8,16 @@ import {
   MetaDataSchema,
   PreviewDataSchema,
   ResetDataSchema,
+  ServerEventSchema,
   ServerEventTypeSchema,
   SessionSchema,
   SubmitClaimDataSchema,
   VerdictDataSchema,
+  type AuditDecisionLogEntry,
 } from "@/lib/api/schemas";
+import { computeQueueMetrics } from "@/lib/data/queue-metrics";
 import { API_ROLE_FOR_OPERATOR, operatorForApiRole } from "@/lib/demo/operators";
-import { DataError, type QueueItem, type SandboxAdapter } from "@/lib/data/types";
+import { DataError, type QueueItem, type SandboxAdapter, type SandboxSnapshot } from "@/lib/data/types";
 
 const API_BASE = "/api/v1";
 
@@ -29,7 +32,7 @@ function successEnvelope<S extends z.ZodTypeAny>(data: S) {
 
 /** Minimal `EventSource` surface, so tests can feed the real SSE route without a browser. */
 export interface EventSourceLike {
-  addEventListener(type: string, listener: () => void): void;
+  addEventListener(type: string, listener: (event: { data?: unknown }) => void): void;
   close(): void;
 }
 
@@ -51,9 +54,84 @@ async function failureFrom(response: Response): Promise<DataError> {
   return new DataError("INTERNAL", `Server responded ${response.status}.`, response.status);
 }
 
+/** `at` of an SSE frame's JSON `data`, or `undefined` when the frame carries none. */
+function eventTime(data: unknown): string | undefined {
+  if (typeof data !== "string") return undefined;
+  try {
+    const parsed = ServerEventSchema.safeParse(JSON.parse(data));
+    return parsed.success ? parsed.data.at : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function filenameFrom(disposition: string | null): string {
   const match = disposition?.match(/filename="([^"]+)"/);
   return match?.[1] ?? "claimsmart-audit-log.csv";
+}
+
+/** A write this tab made, kept so a stale serverless instance cannot roll it back on screen. */
+interface SessionMutation {
+  item: QueueItem;
+  updatedAt: string;
+}
+
+/**
+ * Session overlay for multi-instance hosts (each Vercel function instance has its own
+ * `/tmp` SQLite file). Writes made in this tab win over any snapshot row with an older
+ * `updatedAt`, and their log entries stay in the trail, so decisions never flip back.
+ */
+function createSessionOverlay() {
+  const claims = new Map<string, SessionMutation>();
+  const logEntries: AuditDecisionLogEntry[] = [];
+
+  const sameEntry = (a: AuditDecisionLogEntry, b: AuditDecisionLogEntry) =>
+    a.id === b.id && a.claimId === b.claimId && a.timestampIso === b.timestampIso;
+
+  return {
+    record(item: QueueItem, logEntry: AuditDecisionLogEntry) {
+      const claimId = item.bundle.claim.claimId;
+      const previous = claims.get(claimId);
+      if (!previous || Date.parse(previous.updatedAt) <= Date.parse(logEntry.timestampIso)) {
+        claims.set(claimId, { item, updatedAt: logEntry.timestampIso });
+      }
+      if (!logEntries.some((entry) => sameEntry(entry, logEntry))) logEntries.push(logEntry);
+    },
+
+    /** Drops every write, or only writes at or before `resetAt` (a replayed old reset keeps newer writes). */
+    clear(resetAt?: string) {
+      const cutoff = resetAt === undefined ? Number.POSITIVE_INFINITY : Date.parse(resetAt);
+      for (const [claimId, mutation] of claims) {
+        if (Date.parse(mutation.updatedAt) <= cutoff) claims.delete(claimId);
+      }
+      const kept = logEntries.filter((entry) => Date.parse(entry.timestampIso) > cutoff);
+      logEntries.splice(0, logEntries.length, ...kept);
+    },
+
+    reconcile(rows: { item: QueueItem; updatedAt: string }[], snapshot: SandboxSnapshot): SandboxSnapshot {
+      let overridden = false;
+      const items = rows.map(({ item, updatedAt }) => {
+        const mutation = claims.get(item.bundle.claim.claimId);
+        if (mutation && Date.parse(updatedAt) < Date.parse(mutation.updatedAt)) {
+          overridden = true;
+          return mutation.item;
+        }
+        return item;
+      });
+      const missing = logEntries.filter((entry) => !snapshot.decisionLog.some((e) => sameEntry(e, entry)));
+      const decisionLog =
+        missing.length === 0
+          ? snapshot.decisionLog
+          : [...snapshot.decisionLog, ...missing].sort(
+              (a, b) => b.timestampIso.localeCompare(a.timestampIso) || b.id - a.id
+            );
+      return {
+        items,
+        metrics: overridden ? computeQueueMetrics(items) : snapshot.metrics,
+        decisionLog,
+      };
+    },
+  };
 }
 
 /** `/api/v1` adapter: every score, verdict and log entry shown in `api` mode comes from here. */
@@ -95,6 +173,7 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
   }
 
   const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+  const overlay = createSessionOverlay();
 
   return {
     mode: "api",
@@ -104,21 +183,26 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         request("/claims", ClaimListDataSchema),
         request("/audit-logs", AuditLogListDataSchema),
       ]);
-      const items = await Promise.all(
-        list.items.map(async (summary): Promise<QueueItem> => {
+      const rows = await Promise.all(
+        list.items.map(async (summary) => {
           const detail = await request(
             `/claims/${encodeURIComponent(summary.claimId)}`,
             ClaimDetailDataSchema
           );
-          return {
+          const item: QueueItem = {
             bundle: detail.bundle,
             report: detail.report,
             verdict: detail.verdict,
             verdictNote: summary.verdictNote,
           };
+          return { item, updatedAt: summary.updatedAt };
         })
       );
-      return { items, metrics: list.metrics, decisionLog: log.items };
+      return overlay.reconcile(rows, {
+        items: rows.map((row) => row.item),
+        metrics: list.metrics,
+        decisionLog: log.items,
+      });
     },
 
     async loadRole() {
@@ -140,7 +224,11 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         ...json("POST", { bundle, useGeminiExtractor }),
         signal,
       });
-      return data.report;
+      return {
+        report: data.report,
+        geminiModelUsed: data.geminiModelUsed ?? null,
+        fallbackReason: data.fallbackReason ?? null,
+      };
     },
 
     async loadGeminiStatus() {
@@ -163,18 +251,27 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         SubmitClaimDataSchema,
         json("PUT", { bundle, coderNote })
       );
+      overlay.record(
+        { bundle: data.bundle, report: data.report, verdict: data.verdict, verdictNote: data.logEntry.note },
+        data.logEntry
+      );
       return { verdict: data.verdict, report: data.report };
     },
 
     async recordVerdict(claimId, verdict, note) {
-      await request(
+      const data = await request(
         `/claims/${encodeURIComponent(claimId)}/verdict`,
         VerdictDataSchema,
         json("POST", { verdict, note })
       );
+      overlay.record(
+        { bundle: data.bundle, report: data.report, verdict: data.verdict, verdictNote: data.logEntry.note },
+        data.logEntry
+      );
     },
 
     async resetSandbox() {
+      overlay.clear();
       await request("/demo/reset", ResetDataSchema, { method: "POST" });
     },
 
@@ -195,8 +292,10 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         onChange();
       });
       source.addEventListener("error", () => onStatus("connecting"));
+      // A reset from any tab returns the sandbox to the seed, so this tab's writes no longer apply.
+      source.addEventListener("demo.reset", (event) => overlay.clear(eventTime(event.data)));
       for (const type of ServerEventTypeSchema.options) {
-        source.addEventListener(type, onChange);
+        source.addEventListener(type, () => onChange());
       }
       return () => source.close();
     },
