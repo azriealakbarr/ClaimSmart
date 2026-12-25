@@ -60,7 +60,7 @@ export function LandingOverview() {
               ))}
             </ul>
           </div>
-          <FolioDock station="unaudited" tilt={[4, -10, 2]} className="lo-hero-dock">
+          <FolioDock station="unaudited" tilt={[4, -10, 2]} className="lo-hero-dock" splashTarget>
             <LivingClaimFolio />
           </FolioDock>
         </div>

@@ -30,6 +30,8 @@ interface FolioDockProps {
   /** Resting paper tilt in degrees: `[rotateX, rotateY, rotateZ]`. */
   tilt?: readonly [number, number, number];
   className?: string;
+  /** Marks the slot the splash sheet flies into before the live folio takes over. */
+  splashTarget?: boolean;
   children?: React.ReactNode;
 }
 
@@ -38,7 +40,7 @@ interface FolioDockProps {
  * layout; on mobile and under reduced motion they collapse, except the opening dock that holds
  * the folio in flow.
  */
-export function FolioDock({ station, tilt = [0, 0, 0], className, children }: FolioDockProps) {
+export function FolioDock({ station, tilt = [0, 0, 0], className, splashTarget, children }: FolioDockProps) {
   return (
     <div
       className={className ? `lf-dock ${className}` : "lf-dock"}
@@ -46,6 +48,7 @@ export function FolioDock({ station, tilt = [0, 0, 0], className, children }: Fo
       data-rx={tilt[0]}
       data-ry={tilt[1]}
       data-rz={tilt[2]}
+      data-splash-folio-target={splashTarget ? "" : undefined}
       aria-hidden={children ? undefined : true}
     >
       {children}

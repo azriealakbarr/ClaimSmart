@@ -21,8 +21,9 @@ const SECTION_LINKS = [
 
 /**
  * Section 6: full-bleed deep clinical teal closing band for `/`. The Living Claim Folio settles in
- * the dock beside the call to action, and the edge-to-edge CLAIMSMART wordmark slides with
- * `--scene-p` as the band scrolls in.
+ * the dock beside the call to action. The edge-to-edge CLAIMSMART wordmark is centered on the
+ * band and slides in with `--scene-p`, landing at exactly 0 once the band is fully revealed.
+ * Sections lays its six links out as two columns of three, level with the three Workspaces rows.
  */
 export function SiteFooter() {
   return (
@@ -50,19 +51,23 @@ export function SiteFooter() {
             <div className="lf-footer-navs">
               <nav aria-label="Workspaces">
                 <p className="lf-footer-nav-title">Workspaces</p>
-                {WORKSPACE_LINKS.map((item) => (
-                  <Link key={item.href} href={item.href} className="lf-footer-link">
-                    {item.label}
-                  </Link>
-                ))}
+                <div className="lf-footer-nav-list">
+                  {WORKSPACE_LINKS.map((item) => (
+                    <Link key={item.href} href={item.href} className="lf-footer-link">
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
               </nav>
               <nav aria-label="Page sections">
                 <p className="lf-footer-nav-title">Sections</p>
-                {SECTION_LINKS.map((item) => (
-                  <Link key={item.href} href={item.href} className="lf-footer-link">
-                    {item.label}
-                  </Link>
-                ))}
+                <div className="lf-footer-nav-list lf-footer-nav-grid">
+                  {SECTION_LINKS.map((item) => (
+                    <Link key={item.href} href={item.href} className="lf-footer-link">
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
               </nav>
             </div>
           </div>
@@ -70,7 +75,9 @@ export function SiteFooter() {
         </div>
 
         <p className="lf-footer-word" aria-hidden="true">
-          CLAIMSMART
+          <span className="lf-footer-word-text">
+            C<span className="lf-footer-word-l">L</span>AIMSMART
+          </span>
         </p>
 
         <div className="lf-footer-base landing-wrap">
