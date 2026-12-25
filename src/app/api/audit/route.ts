@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
 import { auditClaimBundle } from "@/lib/engine/audit-claim";
+import { readGeminiApiKey } from "@/lib/engine/gemini-client";
 import { extractClinicalSignalsWithOptionalGemini } from "@/lib/engine/llm-extractor";
 import { ClaimBundleSchema } from "@/lib/fhir/schemas";
 
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      geminiConfigured: readGeminiApiKey() !== null,
       data: report,
     });
   } catch {

@@ -21,6 +21,7 @@ import { VERDICT_LABELS } from "@/lib/data/queue-metrics";
 import { errorMessage, isForbidden, type AdjudicationVerdict } from "@/lib/data/types";
 import { OPERATORS } from "@/lib/demo/operators";
 import { useSandbox } from "@/lib/demo/store";
+import type { ClarificationDraft } from "@/lib/engine/clinical-clarification";
 import { DUR_CATEGORY_LABELS } from "@/lib/engine/dur-engine";
 import { RISK_TIERS, type RiskTierCode } from "@/lib/engine/risk-tiers";
 import { workspaceTitle } from "@/lib/nav";
@@ -67,8 +68,15 @@ const softButtonStyle = {
 
 export function AuditorWorkspace() {
   const searchParams = useSearchParams();
-  const { items, metrics, decisionLog, recordAuditorVerdict, activeRole, exportAuditCsv } =
-    useSandbox();
+  const {
+    items,
+    metrics,
+    decisionLog,
+    recordAuditorVerdict,
+    activeRole,
+    exportAuditCsv,
+    draftClarification,
+  } = useSandbox();
   const [filter, setFilter] = useState<QueueFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedClaimId, setSelectedClaimId] = useState<string>(
@@ -83,6 +91,11 @@ export function AuditorWorkspace() {
     null
   );
   const [exportPending, setExportPending] = useState<boolean>(false);
+  const [rationaleDraft, setRationaleDraft] = useState<{
+    claimId: string;
+    generationMode: ClarificationDraft["generationMode"];
+  } | null>(null);
+  const [rationalePending, setRationalePending] = useState<boolean>(false);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -140,6 +153,22 @@ export function AuditorWorkspace() {
       else setActionError(`Decision not recorded: ${errorMessage(error)}`);
     } finally {
       setVerdictPending(false);
+    }
+  };
+
+  const handleDraftRationale = async () => {
+    if (!activeItem) return;
+    const claimId = activeItem.bundle.claim.claimId;
+    setRationalePending(true);
+    setActionError(null);
+    try {
+      const draft = await draftClarification(activeItem.bundle, "payer_determination", true);
+      setAuditorNote(draft.memo);
+      setRationaleDraft({ claimId, generationMode: draft.generationMode });
+    } catch (error) {
+      setActionError(`Rationale draft failed: ${errorMessage(error)}`);
+    } finally {
+      setRationalePending(false);
     }
   };
 
@@ -656,15 +685,40 @@ export function AuditorWorkspace() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="auditor-note-input" className="mb-1 block text-xs font-semibold">
-                    Rationale
-                  </label>
-                  <input
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="auditor-note-input" className="block text-xs font-semibold">
+                      Rationale
+                    </label>
+                    <span className="flex items-center gap-1.5">
+                      {rationaleDraft && rationaleDraft.claimId === claim.claimId ? (
+                        <span
+                          className="ws-chip"
+                          data-tone={rationaleDraft.generationMode === "gemini-2.5-flash" ? "accent" : undefined}
+                        >
+                          {rationaleDraft.generationMode}
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={rationalePending}
+                        onClick={() => void handleDraftRationale()}
+                        className="dossier-transition inline-flex min-h-[44px] items-center gap-1 border px-2.5 py-1 text-[11px] font-bold lg:min-h-[32px]"
+                        style={softButtonStyle}
+                      >
+                        {rationalePending ? (
+                          <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                        ) : null}
+                        {rationalePending ? "Drafting..." : "Draft rationale"}
+                      </button>
+                    </span>
+                  </div>
+                  <textarea
                     id="auditor-note-input"
-                    type="text"
+                    rows={4}
+                    maxLength={500}
                     value={auditorNote}
                     onChange={(e) => setAuditorNote(e.target.value)}
-                    className="min-h-[44px] w-full border px-3 py-2 text-xs"
+                    className="w-full border px-3 py-2 text-xs leading-relaxed"
                     style={fieldStyle}
                   />
                 </div>

@@ -16,6 +16,7 @@ import {
   SEED_SNAPSHOT_ISO,
 } from "@/lib/demo/scenarios";
 import { auditClaimBundle } from "@/lib/engine/audit-claim";
+import { draftClarificationTemplate } from "@/lib/engine/clinical-clarification";
 import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
 
 const STATE_KEY = "claimsmart_sandbox_v3";
@@ -193,6 +194,18 @@ export function createMockAdapter(storage: MockStorage = createBrowserStorage())
 
     async previewClaim(bundle) {
       return auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER);
+    },
+
+    async loadGeminiStatus() {
+      return false;
+    },
+
+    async draftClarification(bundle, audience) {
+      return draftClarificationTemplate(
+        bundle,
+        auditClaimBundle(bundle, HISTORICAL_CLAIM_LEDGER),
+        audience
+      );
     },
 
     async submitClaim(bundle, coderNote) {

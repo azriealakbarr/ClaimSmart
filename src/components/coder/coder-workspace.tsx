@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Copy,
   Loader2,
   Pill,
   Plus,
@@ -27,6 +28,7 @@ import {
   fixActionLabel,
   type ExplainableAuditReport,
 } from "@/lib/engine/audit-claim";
+import type { ClarificationDraft } from "@/lib/engine/clinical-clarification";
 import { DUR_CATEGORY_LABELS } from "@/lib/engine/dur-engine";
 import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
 import { workspaceTitle } from "@/lib/nav";
@@ -77,6 +79,15 @@ const softButtonStyle = {
   color: "var(--accent-on-soft)",
 } as const;
 
+const NOTE_MAX_CHARS = 500;
+
+const SIGNAL_LABELS = [
+  ["assertsHemodynamicStability", "Stability asserted"],
+  ["negatesShockOrHypotension", "Shock negated"],
+  ["mentionsMildDehydrationOnly", "Mild dehydration"],
+  ["mentionsShockResuscitation", "Resuscitation"],
+] as const;
+
 function outcomeNote(fastTrack: boolean, score: number): string {
   return fastTrack
     ? `Submitted at risk ${score}: fast-track.`
@@ -85,7 +96,15 @@ function outcomeNote(fastTrack: boolean, score: number): string {
 
 export function CoderWorkspace() {
   const searchParams = useSearchParams();
-  const { items, submitClaim, activeRole, previewClaim, mode } = useSandbox();
+  const {
+    items,
+    submitClaim,
+    activeRole,
+    previewClaim,
+    mode,
+    loadGeminiStatus,
+    draftClarification,
+  } = useSandbox();
 
   const [selectedClaimId, setSelectedClaimId] = useState<string>(
     () => searchParams.get("claim") ?? "CLM-2026-0104"
@@ -105,6 +124,28 @@ export function CoderWorkspace() {
   const [serverReport, setServerReport] = useState<ExplainableAuditReport | null>(null);
   const [submitPending, setSubmitPending] = useState<boolean>(false);
   const [forbiddenMessage, setForbiddenMessage] = useState<string | null>(null);
+  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
+  const [queryDraft, setQueryDraft] = useState<ClarificationDraft | null>(null);
+  const [queryNote, setQueryNote] = useState<string>("");
+  const [queryPending, setQueryPending] = useState<boolean>(false);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadGeminiStatus()
+      .then((configured) => {
+        if (cancelled) return;
+        setGeminiConfigured(configured);
+        if (configured) setUseGeminiToggle(true);
+      })
+      .catch(() => {
+        if (!cancelled) setGeminiConfigured(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadGeminiStatus]);
 
   const storedItem = useMemo(
     () => items.find((i) => i.bundle.claim.claimId === selectedClaimId) ?? items[0] ?? null,
@@ -119,6 +160,9 @@ export function CoderWorkspace() {
     setDraft(ClaimBundleSchema.parse(JSON.parse(storedBundleKey)));
     setServerReport(null);
     setFormError(null);
+    setQueryDraft(null);
+    setQueryNote("");
+    setQueryError(null);
   }, [storedBundleKey]);
 
   const draftReport = useDraftReport(draft, storedItem);
@@ -298,6 +342,31 @@ export function CoderWorkspace() {
     }
   };
 
+  const handleDraftQuery = async () => {
+    setQueryPending(true);
+    setQueryError(null);
+    setCopied(false);
+    try {
+      const next = await draftClarification(draft, "physician_query", useGeminiToggle);
+      setQueryDraft(next);
+      setQueryNote(next.memo);
+    } catch (error) {
+      setQueryError(`Query draft failed: ${errorMessage(error)}`);
+    } finally {
+      setQueryPending(false);
+    }
+  };
+
+  const handleCopyQuery = async () => {
+    try {
+      await navigator.clipboard.writeText(queryNote);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setQueryError("Copy failed: clipboard access was blocked. Select the text and copy it manually.");
+    }
+  };
+
   const handleSubmitToPayer = async () => {
     setFormError(null);
     setForbiddenMessage(null);
@@ -305,7 +374,7 @@ export function CoderWorkspace() {
     try {
       const outcome = await submitClaim(
         draft,
-        outcomeNote(liveReport.tier.code === "FAST_TRACK", liveReport.totalScore)
+        queryNote.trim() || outcomeNote(liveReport.tier.code === "FAST_TRACK", liveReport.totalScore)
       );
       const fastTrack = outcome.verdict === "APPROVED_FAST_TRACK";
       setStatusBanner({
@@ -325,6 +394,15 @@ export function CoderWorkspace() {
   const encounter = draft.encounter;
   const patient = draft.patient;
   const variance = liveReport.tariffVarianceUsd;
+  const signals = liveReport.clinicalSignals;
+  const geminiStatusLabel =
+    mode === "mock"
+      ? "Lexicon only (mock mode)"
+      : geminiConfigured === null
+        ? "Checking Gemini"
+        : geminiConfigured
+          ? "Gemini 2.5 Flash ready"
+          : "Lexicon only (no GEMINI_API_KEY)";
   const checksFor = (predicate: (item: ExplainableAuditReport["evidenceChecklist"][number]) => boolean) =>
     liveReport.evidenceChecklist.filter(predicate);
 
@@ -797,9 +875,14 @@ export function CoderWorkspace() {
           </section>
 
           <section aria-labelledby="narrative-heading" className="ws-sheet">
-            <div className="ws-sheet-title">
-              <h2 id="narrative-heading">Discharge summary</h2>
-              <span className="ws-resource">Composition</span>
+            <div className="ws-sheet-head">
+              <div className="ws-sheet-title">
+                <h2 id="narrative-heading">Discharge summary</h2>
+                <span className="ws-resource">Composition</span>
+              </div>
+              <span className="ws-chip" data-tone={geminiConfigured ? "accent" : undefined} aria-live="polite">
+                {geminiStatusLabel}
+              </span>
             </div>
             <label htmlFor="clinical-narrative-textarea" className="mt-1 block text-xs" style={{ color: "var(--text-muted)" }}>
               Narrative, de-identified
@@ -855,6 +938,127 @@ export function CoderWorkspace() {
                   {mode === "api" ? "POST /api/v1/claims/preview" : "Local engine"}
                 </span>
               </button>
+            </div>
+
+            <div
+              aria-live="polite"
+              aria-labelledby="signals-heading"
+              role="region"
+              className="mt-4 space-y-2.5 border-t pt-4"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="signals-heading" className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                  Extracted clinical signals
+                </h3>
+                <span
+                  className="ws-chip"
+                  data-tone={signals.extractionMode === "gemini-structured" ? "accent" : undefined}
+                >
+                  {signals.extractionMode}
+                </span>
+              </div>
+              <ul className="flex flex-wrap gap-1.5" aria-label="Narrative assertions">
+                {SIGNAL_LABELS.map(([key, label]) => (
+                  <li key={key}>
+                    <span className="ws-chip" data-tone={signals[key] ? "accent" : undefined}>
+                      {label}: {signals[key] ? "yes" : "no"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {signals.evidenceQuotes.length === 0 ? (
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  No evidence quotes found in the narrative.
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Evidence quotes">
+                  {signals.evidenceQuotes.map((quote) => (
+                    <li key={quote} className="text-xs italic" style={{ color: "var(--text-primary)" }}>
+                      &ldquo;{quote}&rdquo;
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="mt-4 space-y-2.5 border-t pt-4" style={{ borderColor: "var(--border-subtle)" }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                  <label htmlFor="physician-query-textarea">Physician query &amp; coder submission note</label>
+                </h3>
+                {queryDraft ? (
+                  <span
+                    className="ws-chip"
+                    data-tone={queryDraft.generationMode === "gemini-2.5-flash" ? "accent" : undefined}
+                  >
+                    {queryDraft.generationMode}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={queryPending}
+                  onClick={() => void handleDraftQuery()}
+                  className="dossier-transition inline-flex min-h-[44px] items-center gap-1.5 border px-3.5 py-1.5 text-xs font-bold lg:min-h-[40px]"
+                  style={softButtonStyle}
+                >
+                  {queryPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  ) : null}
+                  <span>{queryPending ? "Drafting..." : "Draft physician query"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={queryNote.trim() === ""}
+                  onClick={() => void handleCopyQuery()}
+                  className="dossier-transition inline-flex min-h-[44px] items-center gap-1.5 border px-3.5 py-1.5 text-xs font-bold lg:min-h-[40px]"
+                  style={{
+                    borderRadius: "var(--radius-sm)",
+                    borderColor: "var(--border-strong)",
+                    backgroundColor: "var(--bg-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+              {queryError ? (
+                <p role="alert" className="text-xs font-medium" style={{ color: "var(--tier-crit-fg)" }}>
+                  {queryError}
+                </p>
+              ) : null}
+              <textarea
+                id="physician-query-textarea"
+                rows={5}
+                maxLength={NOTE_MAX_CHARS}
+                value={queryNote}
+                placeholder="Optional. Sent with the submission as the coder note."
+                onChange={(e) => setQueryNote(e.target.value)}
+                className="w-full border p-3 text-sm leading-relaxed"
+                style={fieldStyle}
+              />
+              <p className="flex flex-wrap justify-between gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                <span>
+                  {queryNote.trim() ? "Sent as the coder note on submit." : "Empty: submit uses the default routing note."}
+                </span>
+                <span className="font-mono-code tabular-nums">
+                  {queryNote.length}/{NOTE_MAX_CHARS}
+                </span>
+              </p>
+              {queryDraft && queryDraft.citedFhirRefs.length > 0 ? (
+                <div className="flex flex-wrap gap-1" aria-label="Cited FHIR resources">
+                  {queryDraft.citedFhirRefs.map((ref) => (
+                    <FhirRefTag key={ref} reference={ref} />
+                  ))}
+                </div>
+              ) : null}
             </div>
           </section>
         </div>

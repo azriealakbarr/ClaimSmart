@@ -6,6 +6,7 @@ import type {
 } from "@/lib/api/schemas";
 import type { OperatorRole } from "@/lib/demo/operators";
 import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
+import type { ClarificationAudience, ClarificationDraft } from "@/lib/engine/clinical-clarification";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
 /** `api` reads and writes `/api/v1/*`; `mock` runs the engine in the browser on localStorage. */
@@ -51,6 +52,14 @@ export interface SandboxAdapter {
     useGeminiExtractor: boolean,
     signal?: AbortSignal
   ): Promise<ExplainableAuditReport>;
+  /** `true` when the server holds a `GEMINI_API_KEY`. Always `false` in mock mode. */
+  loadGeminiStatus(): Promise<boolean>;
+  /** Physician query or payer rationale drafted from the deterministic report. Writes nothing. */
+  draftClarification(
+    bundle: ClaimBundle,
+    audience: ClarificationAudience,
+    useGemini: boolean
+  ): Promise<ClarificationDraft>;
   submitClaim(bundle: ClaimBundle, coderNote: string): Promise<SubmitOutcome>;
   recordVerdict(claimId: string, verdict: AdjudicationVerdict, note: string): Promise<void>;
   resetSandbox(): Promise<void>;

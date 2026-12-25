@@ -15,6 +15,7 @@ import {
 } from "@/lib/data/types";
 import type { OperatorRole } from "@/lib/demo/operators";
 import type { ExplainableAuditReport } from "@/lib/engine/audit-claim";
+import type { ClarificationAudience, ClarificationDraft } from "@/lib/engine/clinical-clarification";
 import type { ClaimBundle } from "@/lib/fhir/schemas";
 
 type LoadStatus = "loading" | "ready" | "error";
@@ -43,6 +44,12 @@ interface SandboxContextValue {
     useGeminiExtractor: boolean,
     signal?: AbortSignal
   ) => Promise<ExplainableAuditReport>;
+  loadGeminiStatus: () => Promise<boolean>;
+  draftClarification: (
+    bundle: ClaimBundle,
+    audience: ClarificationAudience,
+    useGemini: boolean
+  ) => Promise<ClarificationDraft>;
   /** Mutations reject with `DataError` (for example `FORBIDDEN`) for the calling view to show. */
   submitClaim: (bundle: ClaimBundle, coderNote: string) => Promise<SubmitOutcome>;
   recordAuditorVerdict: (claimId: string, verdict: AdjudicationVerdict, note: string) => Promise<void>;
@@ -205,6 +212,14 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
     [adapter]
   );
 
+  const loadGeminiStatus = useCallback(() => adapter.loadGeminiStatus(), [adapter]);
+
+  const draftClarification = useCallback(
+    (bundle: ClaimBundle, audience: ClarificationAudience, useGemini: boolean) =>
+      adapter.draftClarification(bundle, audience, useGemini),
+    [adapter]
+  );
+
   const dismissShellError = useCallback(() => setShellError(null), []);
 
   const value = useMemo<SandboxContextValue>(
@@ -225,6 +240,8 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
       resetPending,
       resetSandbox,
       previewClaim,
+      loadGeminiStatus,
+      draftClarification,
       submitClaim,
       recordAuditorVerdict,
       exportAuditCsv,
@@ -244,6 +261,8 @@ export function SandboxProvider({ children }: { children: React.ReactNode }) {
       resetPending,
       resetSandbox,
       previewClaim,
+      loadGeminiStatus,
+      draftClarification,
       submitClaim,
       recordAuditorVerdict,
       exportAuditCsv,

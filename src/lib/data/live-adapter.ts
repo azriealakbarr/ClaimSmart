@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   AuditLogListDataSchema,
+  ClarificationDataSchema,
   ClaimDetailDataSchema,
   ClaimListDataSchema,
   ErrorCodeSchema,
+  MetaDataSchema,
   PreviewDataSchema,
   ResetDataSchema,
   ServerEventTypeSchema,
@@ -139,6 +141,20 @@ export function createLiveAdapter(options: LiveAdapterOptions = {}): SandboxAdap
         signal,
       });
       return data.report;
+    },
+
+    async loadGeminiStatus() {
+      const meta = await request("/meta", MetaDataSchema);
+      return meta.geminiConfigured;
+    },
+
+    async draftClarification(bundle, audience, useGemini) {
+      const data = await request(
+        "/claims/clarification",
+        ClarificationDataSchema,
+        json("POST", { bundle, audience, useGemini })
+      );
+      return data.draft;
     },
 
     async submitClaim(bundle, coderNote) {
