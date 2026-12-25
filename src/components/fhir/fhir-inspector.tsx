@@ -4,17 +4,19 @@ import React, { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCode2, ShieldCheck } from "lucide-react";
 import { RiskTierBadge } from "@/components/ui/risk-badge";
 import { GOLDEN_CLAIM_BUNDLES, HISTORICAL_CLAIM_LEDGER } from "@/lib/demo/scenarios";
-import { auditClaimBundle, type ExplainableAuditReport } from "@/lib/engine/audit-claim";
-import { ClaimBundleSchema, type ClaimBundle } from "@/lib/fhir/schemas";
+import {
+  auditFindingsBreakdown,
+  formatValidatedAt,
+  validateBundleText,
+  type ValidationState,
+} from "@/lib/fhir/validate-bundle";
 import { DEFAULT_SANDBOX_SALT, pseudonymizePatientId } from "@/lib/privacy/pseudonymize";
 
-type ValidationState =
-  | { kind: "VALID"; report: ExplainableAuditReport; resourceSummary: string }
-  | { kind: "ERROR"; issues: string[] }
-  | { kind: "EMPTY" };
-
-function summarizeResources(bundle: ClaimBundle): string {
-  return `${bundle.conditions.length} Condition · ${bundle.observations.length} Observation · ${bundle.procedures.length} Procedure · ${bundle.medicationRequests.length} MedicationRequest · 1 Composition`;
+/** `runCount` 0 means the preset was audited on load, before any click. */
+interface ValidationMeta {
+  runCount: number;
+  validatedAt: string | null;
+  isDirty: boolean;
 }
 
 function plural(count: number, noun: string): string {
@@ -25,14 +27,11 @@ export function FhirInspector() {
   const [rawJson, setRawJson] = useState<string>(() =>
     JSON.stringify(GOLDEN_CLAIM_BUNDLES[0], null, 2)
   );
-  const [validationState, setValidationState] = useState<ValidationState>(() => {
-    const first = GOLDEN_CLAIM_BUNDLES[0];
-    if (!first) return { kind: "EMPTY" };
-    return {
-      kind: "VALID",
-      report: auditClaimBundle(first, HISTORICAL_CLAIM_LEDGER),
-      resourceSummary: summarizeResources(first),
-    };
+  const [validationState, setValidationState] = useState<ValidationState>(() => validateBundleText(rawJson));
+  const [validationMeta, setValidationMeta] = useState<ValidationMeta>({
+    runCount: 0,
+    validatedAt: null,
+    isDirty: false,
   });
 
   const [sampleNationalId, setSampleNationalId] = useState<string>("SIM-ID-77201944");
@@ -51,35 +50,21 @@ export function FhirInspector() {
       ).length
     : 0;
 
+  /** Every run, even on unchanged input, bumps the run number and stamps the time. */
   const runValidation = (inputText: string) => {
-    if (!inputText.trim()) {
-      setValidationState({ kind: "EMPTY" });
-      return;
-    }
-    try {
-      const parsedJson: unknown = JSON.parse(inputText);
-      const checked = ClaimBundleSchema.safeParse(parsedJson);
-      if (!checked.success) {
-        setValidationState({
-          kind: "ERROR",
-          issues: checked.error.issues.map(
-            (i) => `${i.path.join(".") || "root"}: ${i.message}`
-          ),
-        });
-        return;
-      }
-      setValidationState({
-        kind: "VALID",
-        report: auditClaimBundle(checked.data, HISTORICAL_CLAIM_LEDGER),
-        resourceSummary: summarizeResources(checked.data),
-      });
-    } catch (err) {
-      setValidationState({
-        kind: "ERROR",
-        issues: [err instanceof Error ? `JSON syntax: ${err.message}` : "JSON syntax: unreadable input"],
-      });
-    }
+    setValidationState(validateBundleText(inputText));
+    setValidationMeta((meta) => ({
+      runCount: meta.runCount + 1,
+      validatedAt: formatValidatedAt(new Date()),
+      isDirty: false,
+    }));
   };
+
+  const runLabel =
+    validationMeta.validatedAt === null
+      ? null
+      : `Run #${validationMeta.runCount} · Validated ${validationMeta.validatedAt}`;
+  const breakdown = validationState.kind === "VALID" ? auditFindingsBreakdown(validationState.report) : null;
 
   const handleLoadScenario = (claimId: string) => {
     const found = GOLDEN_CLAIM_BUNDLES.find((b) => b.claim.claimId === claimId);
@@ -191,7 +176,10 @@ export function FhirInspector() {
               id="fhir-json-textarea"
               rows={18}
               value={rawJson}
-              onChange={(e) => setRawJson(e.target.value)}
+              onChange={(e) => {
+                setRawJson(e.target.value);
+                setValidationMeta((meta) => ({ ...meta, isDirty: true }));
+              }}
               spellCheck={false}
               className="font-mono-code w-full border p-3 text-xs leading-relaxed"
               style={{
@@ -203,18 +191,28 @@ export function FhirInspector() {
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => runValidation(rawJson)}
-            className="dossier-transition inline-flex min-h-[44px] items-center justify-center px-5 py-2 text-xs font-bold"
-            style={{
-              borderRadius: "var(--radius-sm)",
-              backgroundColor: "var(--accent-primary)",
-              color: "var(--accent-on-primary)",
-            }}
-          >
-            Validate and audit
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => runValidation(rawJson)}
+              className="dossier-transition inline-flex min-h-[44px] items-center justify-center px-5 py-2 text-xs font-bold"
+              style={{
+                borderRadius: "var(--radius-sm)",
+                backgroundColor: "var(--accent-primary)",
+                color: "var(--accent-on-primary)",
+              }}
+            >
+              Validate and audit
+            </button>
+            {validationMeta.isDirty ? (
+              <span className="ws-chip" data-tone="warn">
+                Edited · click Validate and audit
+              </span>
+            ) : null}
+            <span aria-live="polite" className="font-mono-code tabular-nums text-[11px]" style={{ color: "var(--text-muted)" }}>
+              {runLabel ?? ""}
+            </span>
+          </div>
 
           {validationState.kind === "EMPTY" ? (
             <div
@@ -278,6 +276,53 @@ export function FhirInspector() {
                 {plural(validationState.report.findings.length, "finding")} ·{" "}
                 {validationState.report.patientPseudonymToken}
               </p>
+              {breakdown ? (
+                <div className="space-y-2 border-t pt-2.5" style={{ borderColor: "var(--border-subtle)" }}>
+                  <h3 className="text-xs font-bold">Audit findings</h3>
+                  {breakdown.clean ? (
+                    <p style={{ color: "var(--tier-fast-fg)" }}>No clinical or DUR violations detected</p>
+                  ) : null}
+                  {breakdown.findings.length > 0 ? (
+                    <ul className="space-y-1.5" aria-label="Rule findings">
+                      {breakdown.findings.map((line) => (
+                        <li key={line.key} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="ws-chip font-mono-code" data-tone={line.tone}>
+                            {line.code}
+                          </span>
+                          <span className="min-w-0 flex-1" style={{ color: "var(--text-primary)" }}>
+                            {line.title}
+                          </span>
+                          <span className="tabular-nums font-bold" style={{ color: `var(--tier-${line.tone}-fg)` }}>
+                            {line.detail}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {breakdown.durAlerts.length > 0 ? (
+                    <>
+                      <h4 className="text-[11px] font-bold" style={{ color: "var(--text-muted)" }}>
+                        DUR alerts
+                      </h4>
+                      <ul className="space-y-1.5" aria-label="DUR alerts">
+                        {breakdown.durAlerts.map((line) => (
+                          <li key={line.key} className="space-y-0.5">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="ws-chip font-mono-code" data-tone={line.tone}>
+                                {line.code}
+                              </span>
+                              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                                {line.title}
+                              </span>
+                            </div>
+                            <p style={{ color: "var(--text-muted)" }}>{line.detail}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           )}
         </section>
