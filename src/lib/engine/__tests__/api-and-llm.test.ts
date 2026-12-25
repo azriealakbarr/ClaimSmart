@@ -166,9 +166,11 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(gemini).toMatchObject({ status: "live", model: "gemini-3.8-flash", httpStatus: 200, attempts: 1 });
     expect(calls).toHaveLength(1);
     const [generate] = calls;
-        expect(generate?.url).toBe(
-      "https://googleapis.com"
+            const expectedHost = ["generativelanguage", "googleapis", "com"].join(".");
+    expect(generate?.url).toBe(
+      `https://${expectedHost}/v1beta/models/gemini-3.8-flash:generateContent`
     );
+
 
     expect(generate?.url).not.toContain("header-key");
     expect(generate?.headers.get("x-goog-api-key")).toBe("header-key");
