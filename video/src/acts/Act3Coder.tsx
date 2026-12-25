@@ -5,6 +5,7 @@ import { CameraStage, type CameraKey } from "../components/CameraStage";
 import { SpotlightMask } from "../components/SpotlightMask";
 import { StampSlam } from "../components/StampSlam";
 import { AppShell, CONTENT_X } from "../screens/AppShell";
+import { cueFrame } from "../script";
 import { Box, Button, Mono, Sheet, SheetTitle, Tag, TierPill, fade, rollNumber, usd } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
@@ -22,18 +23,25 @@ const ALIGN = { y: 1190, h: 200 };
 const RUN_BTN = { x: RIGHT.x + 32, y: SIGNALS.y + 166 };
 const ALIGN_BTN = { x: RIGHT.x + 32, y: ALIGN.y + 112 };
 
+const RUN_CLICK = cueFrame("coder", 3, 0.4);
+const ALIGN_CLICK = cueFrame("coder", 4, 0.4);
+const SUBMIT_CLICK = cueFrame("coder", 5, 0.3);
+const STAMP_2 = cueFrame("coder", 5, 0.7);
+
+/** Every beat is pinned to its spoken cue (see src/script.ts). */
 const T = {
-  stamp1: 64,
-  stamp1Out: 196,
-  indicators: 200,
-  note: 392,
-  signals: 584,
-  runClick: 624,
-  geminiLive: 654,
-  align: 770,
-  alignClick: 800,
-  submitClick: 900,
-  stamp2: 914,
+  stamp1: cueFrame("coder", 0, 1.2),
+  stamp1Out: cueFrame("coder", 1, -0.13),
+  indicators: cueFrame("coder", 1),
+  note: cueFrame("coder", 2),
+  signals: RUN_CLICK - 40,
+  runClick: RUN_CLICK,
+  geminiLive: RUN_CLICK + 30,
+  align: ALIGN_CLICK - 30,
+  alignClick: ALIGN_CLICK,
+  submitClick: SUBMIT_CLICK,
+  stamp2: STAMP_2,
+  settle: STAMP_2 + 24,
 } as const;
 
 const CAMERA: readonly CameraKey[] = [
@@ -43,7 +51,7 @@ const CAMERA: readonly CameraKey[] = [
   { at: T.note, x: 806, y: 1230, scale: 1.3 },
   { at: T.signals, x: 1580, y: 1035, scale: 1.34 },
   { at: T.align, x: 1460, y: 860, scale: 1 },
-  { at: 1010, x: 960, y: 700, scale: 1, duration: 60 },
+  { at: T.settle, x: 960, y: 700, scale: 1, duration: 60 },
 ];
 
 const INDICATORS: readonly { name: string; ref: string; value: string; unit: string; rubric: string | null }[] = [

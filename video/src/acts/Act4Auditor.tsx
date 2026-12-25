@@ -5,6 +5,7 @@ import { CameraStage, type CameraKey } from "../components/CameraStage";
 import { SpotlightMask } from "../components/SpotlightMask";
 import { AppShell, CONTENT_W, CONTENT_X } from "../screens/AppShell";
 import { EvidenceGraph } from "../screens/EvidenceGraph";
+import { actFrames, cueFrame } from "../script";
 import { Box, Button, Mono, Sheet, SheetTitle, Tag, TierPill, fade, type Tone } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
@@ -20,20 +21,29 @@ const LOG = { y: 2380, h: 300 };
 const ROW_TOP = 160;
 const ROW_H = 72;
 
+const ROW_CLICK = cueFrame("auditor", 1, 0.2);
+const GRAPH_IN = cueFrame("auditor", 3);
+const RECORD_CLICK = cueFrame("auditor", 4, 1.2);
+const RECORD_AGAIN = cueFrame("auditor", 5, 1.8);
+const KPIS_IN = RECORD_AGAIN + 20;
+const LOG_IN = KPIS_IN + 50;
+const ACT_END = actFrames("auditor");
+
+/** Every beat is pinned to its spoken cue (see src/script.ts). */
 const T = {
-  rowClick: 200,
-  encounters: 214,
-  dur: 372,
-  graph: 552,
-  overlapLit: 590,
-  durLit: 660,
-  adjudicate: 724,
-  recordClick: 770,
-  switchClick: 852,
-  recordAgain: 904,
-  kpis: 936,
-  log: 1010,
-  exportClick: 1064,
+  rowClick: ROW_CLICK,
+  encounters: ROW_CLICK + 14,
+  dur: cueFrame("auditor", 2),
+  graph: GRAPH_IN,
+  overlapLit: GRAPH_IN + 30,
+  durLit: GRAPH_IN + 80,
+  adjudicate: RECORD_CLICK - 46,
+  recordClick: RECORD_CLICK,
+  switchClick: cueFrame("auditor", 5, 0.5),
+  recordAgain: RECORD_AGAIN,
+  kpis: KPIS_IN,
+  log: LOG_IN,
+  exportClick: LOG_IN + 40,
 } as const;
 
 const CAMERA: readonly CameraKey[] = [
@@ -336,17 +346,17 @@ export const Act4Auditor: React.FC = () => {
         </AppShell>
         <Callout frame={frame} at={T.overlapLit + 6} until={T.durLit} x={CONTENT_X + 32} y={GRAPH.y + 560} tone="crit" points="+60" text="Impossible cross-facility inpatient overlap on one token" />
         <Callout frame={frame} at={T.durLit + 6} until={T.adjudicate} x={CONTENT_X + 32} y={GRAPH.y + 560} tone="crit" points="+32" text="Duplicate atorvastatin with 21 days of supply left" />
-        <SpotlightMask target={{ x: CONTENT_X, y: KPI.y, w: CONTENT_W, h: KPI.h }} from={40} to={170} stageWidth={1920} stageHeight={STAGE_H} dim={0.3} />
+        <SpotlightMask target={{ x: CONTENT_X, y: KPI.y, w: CONTENT_W, h: KPI.h }} from={40} to={T.rowClick - 30} stageWidth={1920} stageHeight={STAGE_H} dim={0.3} />
         <SpotlightMask target={{ x: DETAIL.x + 32, y: DETAIL.y + 170, w: DETAIL.w - 64, h: 210 }} from={T.encounters + 18} to={T.dur + 4} stageWidth={1920} stageHeight={STAGE_H} />
         <SpotlightMask target={{ x: DETAIL.x + 32, y: DETAIL.y + 440, w: DETAIL.w - 64, h: 200 }} from={T.dur + 16} to={T.graph} stageWidth={1920} stageHeight={STAGE_H} />
         <SpotlightMask target={{ x: ADJ.x + 32, y: ADJ.y + 404, w: ADJ.w - 64, h: 130 }} from={T.recordClick + 10} to={T.switchClick + 4} stageWidth={1920} stageHeight={STAGE_H} dim={0.4} />
         <SpotlightMask target={{ x: CONTENT_X + 2 * (CONTENT_W / 5), y: KPI.y, w: CONTENT_W / 5, h: KPI.h, r: 0 }} from={T.kpis + 10} to={T.log} stageWidth={1920} stageHeight={STAGE_H} dim={0.4} />
         <AnimatedCursor
-          appearAt={120}
+          appearAt={T.rowClick - 80}
           hideAt={T.graph}
           travel={40}
           waypoints={[
-            { at: 120, x: 1300, y: 900 },
+            { at: T.rowClick - 80, x: 1300, y: 900 },
             { at: T.rowClick, x: CONTENT_X + 150, y: ROW_0109_Y, click: true },
           ]}
         />
@@ -362,11 +372,11 @@ export const Act4Auditor: React.FC = () => {
           ]}
         />
         <AnimatedCursor
-          appearAt={T.log + 20}
-          hideAt={1110}
+          appearAt={T.log + 10}
+          hideAt={ACT_END}
           travel={26}
           waypoints={[
-            { at: T.log + 20, x: 1300, y: LOG.y + 200 },
+            { at: T.log + 10, x: 1300, y: LOG.y + 200 },
             { at: T.exportClick, x: EXPORT_BTN.x, y: EXPORT_BTN.y, click: true },
           ]}
         />

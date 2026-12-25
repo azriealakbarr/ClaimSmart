@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { BrandMark } from "../components/BrandMark";
 import { LIVE_URL, QrCard } from "../components/QrCard";
+import { cueFrame } from "../script";
 import { fade } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
@@ -51,7 +52,7 @@ export const Act7Closing: React.FC = () => {
           <span style={{ fontFamily: FONT.sans, fontWeight: 600, fontSize: 24, color: "#CFE9E7" }}>GenHacks 2026 · Healthcare & Environmental Track</span>
         </div>
       </div>
-      <QrCard at={50} />
+      <QrCard at={cueFrame("closing", 1, -0.4)} />
     </AbsoluteFill>
   );
 };

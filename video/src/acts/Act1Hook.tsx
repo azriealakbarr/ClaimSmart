@@ -2,13 +2,15 @@ import React from "react";
 import { AbsoluteFill, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { BrandMark } from "../components/BrandMark";
 import { TealGridWipe, WIPE_FRAMES, WIPE_HALF } from "../components/TealGridWipe";
+import { cueFrame } from "../script";
 import { fade } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
-const QUOTE_1 = { in: 6, out: 186 };
-const QUOTE_2 = { in: 192, out: 324 };
-const SPLIT = { in: 330, out: 506 };
-const REVEAL_CUT = 506;
+/** Each beat holds for its spoken cue; the reveal wipe lands just before cue 4. */
+const REVEAL_CUT = cueFrame("hook", 3, -0.4);
+const QUOTE_1 = { in: 6, out: cueFrame("hook", 1) };
+const QUOTE_2 = { in: cueFrame("hook", 1, 0.13), out: cueFrame("hook", 2) };
+const SPLIT = { in: cueFrame("hook", 2, 0.13), out: REVEAL_CUT };
 
 /** Opacity and lift for a beat that fades in at `start` and out at `end`. */
 function beat(frame: number, start: number, end: number): { opacity: number; lift: number } {

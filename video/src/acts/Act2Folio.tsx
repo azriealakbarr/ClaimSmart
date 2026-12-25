@@ -5,19 +5,22 @@ import { BrandMark } from "../components/BrandMark";
 import { CameraStage, type CameraKey } from "../components/CameraStage";
 import { SpotlightMask } from "../components/SpotlightMask";
 import { LivingClaimFolio } from "../screens/LivingClaimFolio";
+import { cueFrame } from "../script";
 import { Box, Button, fade, rollNumber, toneColors } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
-const SPECIMEN_IN = 150;
-const FIX_CLICK = 360;
-const ROLL_END = 432;
-const CALLOUT_IN = 470;
+/** Specimen opens on cue 2, the fix click lands on cue 3 + 0.4 s, the $1,460 callout on cue 4. */
+const SPECIMEN_IN = cueFrame("folio", 1, -1);
+const FIX_CLICK = cueFrame("folio", 2, 0.4);
+const ROLL_END = FIX_CLICK + 72;
+const CALLOUT_IN = cueFrame("folio", 3);
+const CURSOR_IN = FIX_CLICK - 110;
 
 const BUTTON = { x: 160, y: 836, w: 330, h: 64 };
 
 const CAMERA: readonly CameraKey[] = [
   { at: 0, x: 960, y: 540, scale: 1 },
-  { at: 300, x: 1040, y: 560, scale: 1.04 },
+  { at: FIX_CLICK - 60, x: 1040, y: 560, scale: 1.04 },
   { at: FIX_CLICK + 4, x: 1450, y: 560, scale: 1.22, duration: 50 },
   { at: CALLOUT_IN, x: 960, y: 540, scale: 1, duration: 50 },
 ];
@@ -198,18 +201,18 @@ export const Act2Folio: React.FC = () => {
         </Box>
         <SpotlightMask
           target={{ x: BUTTON.x, y: BUTTON.y, w: 300, h: BUTTON.h, r: 32 }}
-          from={276}
+          from={FIX_CLICK - 84}
           to={FIX_CLICK + 14}
           stageWidth={1920}
           stageHeight={1080}
           dim={0.32}
         />
         <AnimatedCursor
-          appearAt={250}
+          appearAt={CURSOR_IN}
           hideAt={FIX_CLICK + 40}
           waypoints={[
-            { at: 250, x: 760, y: 980 },
-            { at: 330, x: BUTTON.x + 150, y: BUTTON.y + 34 },
+            { at: CURSOR_IN, x: 760, y: 980 },
+            { at: FIX_CLICK - 30, x: BUTTON.x + 150, y: BUTTON.y + 34 },
             { at: FIX_CLICK, x: BUTTON.x + 150, y: BUTTON.y + 34, click: true },
           ]}
           travel={50}
