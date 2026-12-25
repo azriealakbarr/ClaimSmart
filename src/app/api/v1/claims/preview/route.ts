@@ -11,11 +11,11 @@ export const runtime = "nodejs";
 export function POST(request: Request) {
   return handle(async () => {
     const { bundle, useGeminiExtractor } = await readJsonBody(request, PreviewRequestSchema);
-    const signals = await extractClinicalSignalsWithOptionalGemini(
+    const { signals, geminiModelUsed, fallbackReason } = await extractClinicalSignalsWithOptionalGemini(
       bundle.composition.clinicalNarrative,
       useGeminiExtractor
     );
     const report = auditClaimBundle(bundle, listHistoricalLedger(), signals);
-    return ok(PreviewDataSchema, { report });
+    return ok(PreviewDataSchema, { report, geminiModelUsed, fallbackReason });
   });
 }

@@ -31,22 +31,34 @@ const SIGNALS_RESPONSE_SCHEMA = {
   ],
 };
 
+interface ClinicalSignalsOutcome {
+  signals: ExtractedClinicalSignals;
+  /** Model that produced `signals`, or `null` when the deterministic lexicon did. */
+  geminiModelUsed: string | null;
+  /** Why Gemini was requested but not used, or `null` when it answered or was not requested. */
+  fallbackReason: string | null;
+}
+
 /**
- * Optional Gemini structured clinical note extractor (2.5 Flash, then 2.0 Flash on a non-200).
+ * Optional Gemini structured clinical note extractor (dynamically discovered Flash models).
  * Accepts ONLY de-identified clinical narrative text (zero patient names/IDs).
- * Falls back to the deterministic lexicon when GEMINI_API_KEY is unset, the call fails, or the
- * output does not match the schema.
+ * Falls back to the deterministic lexicon when GEMINI_API_KEY is unset, every model fails,
+ * or the output does not match the schema, and reports why.
  */
 export async function extractClinicalSignalsWithOptionalGemini(
   deidentifiedNarrative: string,
   useGeminiIfConfigured: boolean
-): Promise<ExtractedClinicalSignals> {
+): Promise<ClinicalSignalsOutcome> {
+  const lexicon = (fallbackReason: string | null): ClinicalSignalsOutcome => ({
+    signals: extractClinicalSignalsDeterministic(deidentifiedNarrative),
+    geminiModelUsed: null,
+    fallbackReason,
+  });
+  if (!useGeminiIfConfigured) return lexicon(null);
   const apiKey = readGeminiApiKey();
-  if (!useGeminiIfConfigured || !apiKey) {
-    return extractClinicalSignalsDeterministic(deidentifiedNarrative);
-  }
+  if (!apiKey) return lexicon("GEMINI_API_KEY is not set");
 
-  const result = await generateGeminiJson(
+  const outcome = await generateGeminiJson(
     apiKey,
     [
       "Extract objective clinical assertions from the following de-identified discharge narrative.",
@@ -56,12 +68,12 @@ export async function extractClinicalSignalsWithOptionalGemini(
       `NARRATIVE:\n${deidentifiedNarrative}`,
     ].join("\n"),
     SIGNALS_RESPONSE_SCHEMA,
-    ["gemini-2.5-flash", "gemini-2.0-flash"]
+    GeminiSignalsSchema
   );
-
-  const validated = GeminiSignalsSchema.safeParse(result?.json);
-  if (!validated.success) {
-    return extractClinicalSignalsDeterministic(deidentifiedNarrative);
-  }
-  return { ...validated.data, extractionMode: "gemini-structured" };
+  if (!outcome.ok) return lexicon(outcome.reason);
+  return {
+    signals: { ...outcome.json, extractionMode: "gemini-structured" },
+    geminiModelUsed: outcome.model,
+    fallbackReason: null,
+  };
 }

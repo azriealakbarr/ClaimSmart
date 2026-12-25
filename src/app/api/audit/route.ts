@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const signals = await extractClinicalSignalsWithOptionalGemini(
+    const { signals } = await extractClinicalSignalsWithOptionalGemini(
       parsed.data.bundle.composition.clinicalNarrative,
       parsed.data.useGeminiExtractor
     );
