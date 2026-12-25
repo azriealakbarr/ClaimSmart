@@ -5,9 +5,9 @@ import type { GeminiDiagnostics } from "@/lib/api/schemas";
 export type GeminiModelId = `gemini-${string}`;
 
 /** Stable Flash model on the Gemini Developer API free tier. `GEMINI_MODEL` replaces it. */
-export const DEFAULT_GEMINI_MODEL: GeminiModelId = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL: GeminiModelId = "gemini-3.8-flash";
 /** Tried once the primary model is not served (`404`) or stays overloaded after retries. */
-export const FALLBACK_GEMINI_MODEL: GeminiModelId = "gemini-2.5-flash-lite";
+export const FALLBACK_GEMINI_MODEL: GeminiModelId = "gemini-3.5-flash-lite";
 
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
