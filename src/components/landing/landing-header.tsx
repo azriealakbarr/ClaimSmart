@@ -5,21 +5,29 @@ import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { BrandMark } from "@/components/shell/brand-mark";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { clamp01 } from "@/components/landing/use-scroll-scene";
+import { clamp01 } from "@/lib/landing/scroll";
 
 const SECTION_LINKS = [
   { id: "overview", label: "Overview" },
-  { id: "walkthrough", label: "Walkthrough" },
-  { id: "comparison", label: "Comparison" },
-  { id: "references", label: "References" },
+  { id: "walkthrough", label: "Specimen" },
+  { id: "context", label: "Context" },
+  { id: "comparison", label: "Compare" },
 ] as const;
 
 type SectionId = (typeof SECTION_LINKS)[number]["id"];
 
+/** Scroll depth (px) at which the flush top bar becomes the floating capsule. */
+const FLOAT_AT = 48;
+
+/**
+ * Landing navbar. Flush and full width over the paper canvas at the top of the page, then a
+ * centered floating capsule with a hairline progress bar once the page scrolls past 48px.
+ * `--page-p` is written per frame; React only renders when the state or active section flips.
+ */
 export function LandingHeader() {
   const headerRef = useRef<HTMLElement | null>(null);
-  const [current, setCurrent] = useState<SectionId | null>("overview");
-  const [overHero, setOverHero] = useState<boolean>(true);
+  const [floating, setFloating] = useState(false);
+  const [current, setCurrent] = useState<SectionId | null>(null);
 
   useEffect(() => {
     const header = headerRef.current;
@@ -28,15 +36,8 @@ export function LandingHeader() {
     const update = () => {
       frame = 0;
       const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = scrollable > 0 ? clamp01(window.scrollY / scrollable) : 0;
-      header.style.setProperty("--scroll-progress", progress.toFixed(4));
-      const hero = document.getElementById("overview");
-      if (hero) {
-        const rect = hero.getBoundingClientRect();
-        setOverHero(rect.bottom > 84);
-      } else {
-        setOverHero(false);
-      }
+      header.style.setProperty("--page-p", (scrollable > 0 ? clamp01(window.scrollY / scrollable) : 0).toFixed(4));
+      setFloating(window.scrollY >= FLOAT_AT);
     };
     const schedule = () => {
       if (frame === 0) frame = window.requestAnimationFrame(update);
@@ -68,43 +69,35 @@ export function LandingHeader() {
   }, []);
 
   return (
-    <header ref={headerRef} className="landing-header" data-tone={overHero ? "chamber" : "surface"}>
-      <div className="landing-header-row mx-auto max-w-7xl px-4 sm:px-6">
-        <Link href="/" className="flex min-h-[44px] items-center gap-2.5" style={{ borderRadius: "var(--radius-sm)" }}>
+    <header ref={headerRef} className="lh" data-floating={floating}>
+      <div className="lh-bar">
+        <Link href="/" className="lh-brand" aria-label="ClaimSmart home">
           <BrandMark />
-          <span className="flex flex-col">
-            <span className="text-base font-bold leading-none tracking-tight">ClaimSmart</span>
-            <span className="landing-brand-sub font-mono-code mt-1 hidden text-[11px] leading-none sm:block">
-              HL7 FHIR R4 · DUR
-            </span>
-          </span>
+          <span className="lh-brand-name">ClaimSmart</span>
         </Link>
 
-        <nav aria-label="Page sections" className="landing-anchors">
+        <nav aria-label="Page sections" className="lh-links">
           {SECTION_LINKS.map((link) => (
             <a
               key={link.id}
               href={`#${link.id}`}
               aria-current={current === link.id ? "location" : undefined}
-              className="landing-anchor"
+              className="lh-link"
             >
               {link.label}
             </a>
           ))}
         </nav>
 
-        <div className="landing-header-actions">
-          <ThemeToggle className="shell-icon-button landing-icon-button" />
-          <Link
-            href="/coder"
-            className="landing-cta tactile inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap px-3 text-[13px] font-semibold sm:px-4 sm:text-sm lg:min-h-[40px]"
-          >
+        <div className="lh-actions">
+          <ThemeToggle className="lh-icon" />
+          <Link href="/coder" className="lh-cta">
             <span>Launch Sandbox</span>
-            <ArrowRight className="hidden h-4 w-4 sm:block" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
+        <span aria-hidden="true" className="lh-progress" />
       </div>
-      <div aria-hidden="true" className="landing-progress" />
     </header>
   );
 }
