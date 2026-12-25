@@ -18,7 +18,7 @@ flowchart LR
         P["Salted SHA-256\nPseudonymizer"]
     end
 
-    subgraph Engine["ClaimSmart Deterministic Core (< 50 ms)"]
+    subgraph Engine["ClaimSmart Deterministic Core"]
         E0["Clinical Lexicon Parser\n(+ Optional Gemini Structured Extractor)"]
         E1["Module 1: Clinical-Code\nEvidence Matcher"]
         E2["Module 2: Cross-Claim\nTemporal & Graph Conflict"]
@@ -52,23 +52,26 @@ flowchart LR
 
 ### Module 1: Clinical-Code Evidence Matcher (`src/lib/engine/code-matcher.ts`)
 - **Knowledge Base (`ICD10_AUDIT_RUBRICS`):** Maps high-variance ICD-10 diagnoses and DRG upgrades to required objective clinical criteria:
-  - Example `R57.1` (*Hypovolemic Shock*, DRG Upgrade `\$2,140` vs Base `A09` `\$680`): requires at least 2 objective shock markers (`Systolic BP < 90 mmHg` or `MAP < 65 mmHg`, `Heart Rate > 110 bpm`, `Lactate >= 2.0 mmol/L`) AND a resuscitation `Procedure` (`IV Crystalloid Bolus >= 30 mL/kg` or `Vasopressor Infusion`), plus absence of contradicting stable discharge narrative phrases (*"hemodynamically stable"*, *"mild dehydration"*).
+  - Example `R57.1` (*Hypovolemic Shock*, DRG Upgrade `\$2,140` vs Base `A09` `\$680`): requires at least 2 objective shock markers (`Systolic BP < 90 mmHg` or `MAP < 65 mmHg`, `Heart Rate > 110 bpm`, `Lactate >= 2.0 mmol/L`) AND a resuscitation `Procedure` (`Rapid IV crystalloid bolus >= 1,500 mL` or `Vasopressor infusion`; the bolus volume is a fixed sandbox stand-in for the weight-based 30 mL/kg starting dose in the Surviving Sepsis Campaign 2021 guideline). Stable discharge narrative phrases (*"hemodynamically stable"*, *"mild dehydration"*) raise the penalty from `+56` to `+84`.
   - Example `A41.9` (*Unspecified Sepsis*, DRG Upgrade `\$3,450`): requires systemic infection criteria (`Temp > 38.3 C` or `< 36.0 C`, `WBC > 12.0` or `< 4.0 x10^9/L`, `SOFA >= 2` or blood culture + IV broad-spectrum antibiotic `MedicationRequest`/`Procedure`).
 - **Unbundling Rule:** Flags claims for the same pseudonymized patient returning within `< 7 days` under a related organ-system ICD-10 chapter billed as a fresh acute admission instead of a continuing episode.
-- **Sub-score (`0-55` points):** Weighted sum of unsubstantiated severity upgrade points + narrative contradiction points + unbundling points, outputting exact `missingEvidence[]`, `presentEvidence[]`, and `tariffVarianceUsd`.
+- **Points (as implemented):** unsubstantiated high-severity upgrade `+56`, or `+84` when the discharge narrative also contradicts it; incomplete documentation for a non-upgrade code `+18`; `< 7-day` readmission unbundling `+28`. Module sub-score capped at `85`. Outputs the substantiation checklist, FHIR references, and `tariffVarianceUsd`.
 
 ### Module 2: Cross-Claim Temporal & Graph Conflict Engine (`src/lib/engine/cross-claim.ts`)
 - Indexes historical and pending claims by `patientPseudonymId` (`sha256(salt + nationalId)`).
 - **Checks:**
-  1. **Impossible Inpatient Overlap (`+55` points):** Inpatient `[admitDate, dischargeDate]` intersects an active/paid inpatient stay at a *different* `facilityId`.
-  2. **Exact Duplicate Episode (`+50` points):** Identical `(patientPseudonymId, primaryIcd10, serviceDate, procedureCodes)` submitted twice.
-  3. **Provider Outlier Signal (`+15` points):** Facility-doctor pair exceeds 3x peer rate of severity-tier-3 upgrades (informational risk modifier, never sole flag).
+  1. **Impossible Inpatient Overlap (`+60` points):** Inpatient `[admitDate, dischargeDate]` intersects a paid inpatient stay at a *different* `facilityId`.
+  2. **Exact Duplicate Episode (`+55` points):** Same `(patientPseudonymId, primaryIcd10, period.start, facilityId)` as a prior claim.
+  3. Module sub-score capped at `65`. A provider outlier signal was specified in T1 and is **not implemented** (scope cut; it needs peer-rate data the sandbox does not have).
 
 ### Module 3: Real-Time Drug Utilization Review Engine (`src/lib/engine/dur-engine.ts`)
 - Modeled on South Korea's HIRA point-of-care DUR architecture:
-  1. **Cross-Facility Active Duplicate Ingredient (`+30` points):** New `MedicationRequest` active ingredient (`atcCode` / RxNorm generic) overlaps an existing dispense with `> 5 days` remaining supply across *any* facility.
-  2. **Severe Drug-Drug Interaction (`+35` points):** Pairwise check against high-severity clinical interaction matrix (e.g., `Warfarin + Ketorolac` -> severe GI hemorrhage risk; `Simvastatin High-Dose + Clarithromycin` -> rhabdomyolysis risk; `ACE Inhibitor + Potassium-Sparing Diuretic` -> hyperkalemia warning).
-  3. **Formulary & 30-Day Chronic Quota Breach (`+20` points):** Days-supply exceeds 30-day chronic ceiling or medication lacks required indication `Condition` in the bundle.
+  1. **Cross-Facility Active Duplicate Ingredient (`+32` points):** New `MedicationRequest` active ingredient (`atcCode` / RxNorm generic) overlaps an existing dispense with `> 5 days` remaining supply across *any* facility.
+  2. **Drug-Drug Interaction (per rule in `DUR_INTERACTION_RULES`):** `Warfarin + Ketorolac` contraindicated, GI hemorrhage risk (`+35`); `Atorvastatin + Clarithromycin` major, myopathy risk (`+28`); `Lisinopril + Spironolactone` moderate, hyperkalemia risk (`+18`).
+  3. **30-Day Chronic Quota Breach (`+20` points):** days supply exceeds the formulary ceiling.
+  4. **Daily Dose Ceiling (`+22` points):** `doseMg x dailyFrequency` exceeds `maxDailyDoseMg`.
+  5. **Missing Indication (`+18` points):** a formulary-restricted drug has no matching ICD-10 prefix on the claim.
+  6. Module sub-score capped at `60`.
 
 ### Risk Score Aggregation & Tiers (`src/lib/engine/risk-tiers.ts`)
 - `totalScore = Math.min(100, clinicalCodeScore + crossClaimScore + durScore)`

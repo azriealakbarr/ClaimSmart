@@ -53,5 +53,6 @@ Instead of retrospective post-payment sampling, ClaimSmart sits between hospital
 - Starting a build task -> `docs/03-ARCHITECTURE.md`
 - AI/LLM boundary & rubric pattern -> `docs/AI-PRIMITIVES.md`
 - UI tokens, dials, anti-slop rules -> `docs/08-DESIGN.md`
-- Demo video script & judge Q&A -> `docs/05-PITCH.md`
+- Demo video script, plain-language glossary & judge Q&A -> `docs/05-PITCH.md`
+- Running, rehearsing, or resetting the live demo (`api` / `mock`) -> `docs/DEMO-RUNBOOK.md`
 - Rule conflict priority -> `07-RULES > direct user instruction > 00-BRIEF > 01-PRD > 08-DESIGN (for UI) > 06-WORKFLOW > 03-ARCHITECTURE / 09-API-CONTRACT > 02-AGENT`

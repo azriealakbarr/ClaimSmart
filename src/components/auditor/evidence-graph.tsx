@@ -49,7 +49,7 @@ interface GraphLayout {
 
 /**
  * Clip to the pixels available, using an average glyph width for the font size in use.
- * Identifiers keep both ends (`sha256:9f4c…e21a9c`) because the tail is what auditors compare.
+ * Identifiers keep both ends (`sha256:f3c6906e…28cd6e`) because the tail is what auditors compare.
  */
 function fit(raw: string, widthPx: number, glyphPx: number, keepTail = false): string {
   const max = Math.max(4, Math.floor(widthPx / glyphPx));
