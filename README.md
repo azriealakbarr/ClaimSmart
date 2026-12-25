@@ -100,7 +100,7 @@ flowchart LR
 - **Module 1, `code-matcher.ts`:** checks each high-severity diagnosis against its rubric in `src/lib/demo/knowledge-base.ts` (objective markers in `Observation`, a required `Procedure`, contradicting phrases in the `Composition`), flags readmissions within 7 days in the same organ chapter as possible unbundling, and computes the tariff variance and a one-click alignment.
 - **Module 2, `cross-claim.ts`:** matches salted SHA-256 patient tokens against paid history to find inpatient stays at two facilities on overlapping dates and repeat billing of the same episode.
 - **Module 3, `dur-engine.ts`:** checks each `MedicationRequest` for duplicate active supply across facilities (more than 5 days left), 30-day quotas, daily dose limits, and the interaction pairs in the sandbox formulary. Modeled on South Korea's nationwide HIRA DUR program (Kim et al., 2021).
-- **Language models** are optional and bounded: a Gemini Flash model (discovered at runtime through `ListModels`, or pinned with `GEMINI_MODEL`) may extract facts from the discharge note when `GEMINI_API_KEY` is set. Its output is Zod-validated, and scoring never depends on it. See [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md).
+- **Language models** are optional and bounded: a Gemini model (`gemini-2.5-flash`, falling back to `gemini-2.5-flash-lite`; `GEMINI_MODEL` replaces the primary) may extract facts from the discharge note when `GEMINI_API_KEY` is set. Its output is Zod-validated, and scoring never depends on it. See [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md).
 
 The risk index is a sum of rule penalties capped at 100. It ranks claims for human review; it is not a fraud probability.
 
@@ -120,7 +120,7 @@ Source: `src/lib/demo/scenarios.ts`. The scores are asserted by `npm test`.
 
 | Mode | When to use it | Where state lives | Tab sync |
 | :--- | :--- | :--- | :--- |
-| `api` (default) | The real demo: server scoring, role guard, CSV, live sync | SQLite via built-in `node:sqlite` (`CLAIMSMART_DB_PATH`, default `.data/claimsmart.sqlite`) | Server-Sent Events from `GET /api/v1/events` |
+| `api` (default) | The real demo: server scoring, role guard, CSV, live sync | SQLite via built-in `node:sqlite` (`CLAIMSMART_DB_PATH`, default `.data/claimsmart.sqlite`) | Short JSON polls of `GET /api/v1/events` |
 | `mock` | Offline fallback or static hosting | Browser `localStorage` (`claimsmart_sandbox_v3`) | Browser `storage` event |
 
 `NEXT_PUBLIC_DATA_MODE` is read at build time: `NEXT_PUBLIC_DATA_MODE=mock npm run build`. Both modes run the same engine, seed, log IDs, `403` messages, and CSV format, and a parity test checks that they serve identical seed snapshots. Copy `.env.example` to `.env.local` to set `GEMINI_API_KEY` or `CLAIMSMART_DB_PATH`.
@@ -131,7 +131,7 @@ Every gate below runs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 
 
 | Gate | Command | Result on 2026-12-25 |
 | :--- | :--- | :--- |
-| Unit, contract, and golden demo tests | `npm test` | 47 of 47 passed in 5 files |
+| Unit, contract, and golden demo tests | `npm test` | 124 of 124 passed in 12 files |
 | Strict TypeScript | `npm run typecheck` | exit 0 |
 | ESLint (`next/core-web-vitals`, `next/typescript`) | `npm run lint` | exit 0, 0 warnings |
 | Unused files, exports, and dependencies | `npx knip` | 0 findings |
@@ -152,7 +152,7 @@ What the tests cover: the three engines and the golden scores (`src/lib/engine/_
 | [`src/lib/fhir/`](src/lib/fhir) | Zod schemas for the FHIR R4 claim bundle |
 | [`src/lib/privacy/`](src/lib/privacy) | FIPS 180-4 SHA-256 and patient pseudonymization |
 | [`src/lib/api/`](src/lib/api) | `/api/v1` request and response schemas, CSV writer, session profiles (shared by server and mock) |
-| [`src/lib/server/`](src/lib/server) | SQLite store, claim service, envelopes, role resolution, SSE |
+| [`src/lib/server/`](src/lib/server) | SQLite store, claim service, envelopes, role resolution, event polling |
 | [`src/lib/data/`](src/lib/data) | `SandboxAdapter` interface with `live-adapter` (`api`) and `mock-adapter` (`mock`) |
 | [`src/lib/demo/`](src/lib/demo) | Golden scenarios, knowledge base (ICD-10 rubrics, formulary, interaction rules), operators, client store |
 | [`docs/`](docs) | Product, architecture, rules, design, API contract, runbook, pitch, and task ledger (see below) |
@@ -175,7 +175,7 @@ What the tests cover: the three engines and the golden scores (`src/lib/engine/_
 | [`docs/05-PITCH.md`](docs/05-PITCH.md) | 180-second video script, plain-language glossary, judge Q&A with citations |
 | [`docs/06-WORKFLOW.md`](docs/06-WORKFLOW.md), [`docs/07-RULES.md`](docs/07-RULES.md) | Workflow and mandatory quality gates |
 | [`docs/08-DESIGN.md`](docs/08-DESIGN.md) | Design tokens, AppShell, tables, evidence graph |
-| [`docs/09-API-CONTRACT.md`](docs/09-API-CONTRACT.md) | `/api/v1` contract, persistence, SSE, dual mode |
+| [`docs/09-API-CONTRACT.md`](docs/09-API-CONTRACT.md) | `/api/v1` contract, persistence, event polling, dual mode |
 | [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md) | Where a language model is allowed and where it is not |
 | [`docs/DEMO-RUNBOOK.md`](docs/DEMO-RUNBOOK.md) | Cold start, rehearsal checklist, offline fallback, reset |
 | [`docs/O2G-REFERENCES.md`](docs/O2G-REFERENCES.md) | Reference repositories used as the quality benchmark |
@@ -186,7 +186,7 @@ What the tests cover: the three engines and the golden scores (`src/lib/engine/_
 - **Knowledge base:** 9 ICD-10 codes, 10 formulary drugs, and 3 interaction pairs, written for the sandbox. Production would need a licensed, maintained drug and coding knowledge base.
 - **FHIR:** the Zod schema validates a simplified ClaimSmart bundle built from seven R4 resource types. It is not full FHIR profile validation, and there is no connection to a real FHIR server.
 - **Privacy:** the sandbox salt is a public constant and the synthetic bundle carries the raw national ID. Production needs a keyed HMAC with the key held in a key-management service, and pseudonymized data remains personal data.
-- **Scale:** SQLite and a 500 ms SSE poll suit a demo. Nothing here has been load-tested.
+- **Scale:** SQLite and a 4 s event poll suit a demo. Nothing here has been load-tested.
 
 ## Credits and references
 
