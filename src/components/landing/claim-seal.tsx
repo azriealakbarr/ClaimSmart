@@ -6,8 +6,9 @@ const MARK_PATH =
 /**
  * ClaimSmart FHIR Cross-Check Seal: the brand symbol inside a double ring with the seal legend set
  * on a circular path. `pathId` must be unique per page because the legend references it.
+ * `mark={false}` draws only the rings and legend, so the splash can fly the symbol on its own.
  */
-export function ClaimSeal({ pathId, className }: { pathId: string; className?: string }) {
+export function ClaimSeal({ pathId, className, mark = true }: { pathId: string; className?: string; mark?: boolean }) {
   return (
     <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false" className={className}>
       <circle cx="60" cy="60" r="57" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -18,7 +19,7 @@ export function ClaimSeal({ pathId, className }: { pathId: string; className?: s
           HL7 FHIR R4 · CROSS-CHECK SEAL · CLAIMSMART ·
         </textPath>
       </text>
-      <path d={MARK_PATH} fill="currentColor" transform="translate(37 37) scale(0.1797)" />
+      {mark ? <path d={MARK_PATH} fill="currentColor" transform="translate(37 37) scale(0.1797)" /> : null}
     </svg>
   );
 }

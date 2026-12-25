@@ -2731,9 +2731,10 @@ html[data-theme="dark"]:has(.landing) {
   }
 }
 
-/* Splash: 1500ms hold, then a 700ms FLIP flight into the navbar brand and the hero folio slot.
+/* Splash: 1500ms hold, then a 700ms flight into the navbar brand and the hero folio slot.
    Fixed overlay, so it never moves layout. Before hydration it ignores input and a 4s CSS
-   failsafe lifts it; once armed by landing-splash.tsx a click skips it. */
+   failsafe lifts it; once armed by landing-splash.tsx a click skips it. The compact sheet under
+   the lockup is the live Living Claim Folio, mapped onto .splash-slot with a transform. */
 .landing-splash {
   position: fixed;
   inset: 0;
@@ -2759,7 +2760,9 @@ html[data-theme="dark"]:has(.landing) {
   gap: 10px;
 }
 
+/* Ring + legend and the bare mark are separate layers: the ring dissolves, the mark flies */
 .splash-seal {
+  position: relative;
   display: block;
   width: 76px;
   height: 76px;
@@ -2767,13 +2770,33 @@ html[data-theme="dark"]:has(.landing) {
   animation: splash-seal 700ms var(--ease-standard) both;
 }
 
-.splash-seal svg {
+.splash-ring,
+.splash-mark {
+  position: absolute;
+  display: block;
+}
+
+.splash-ring {
+  inset: 0;
+}
+
+/* Same box the mark has inside ClaimSeal: translate(37 37) scale(0.1797) of 256 in a 120 viewBox */
+.splash-mark {
+  top: calc(37 / 120 * 100%);
+  left: calc(37 / 120 * 100%);
+  width: calc(46 / 120 * 100%);
+  height: calc(46 / 120 * 100%);
+}
+
+.splash-ring svg,
+.splash-mark svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
 .splash-word {
+  position: relative;
   display: flex;
   align-items: baseline;
   font-size: 44px;
@@ -2783,11 +2806,28 @@ html[data-theme="dark"]:has(.landing) {
   animation: splash-rise 560ms var(--ease-standard) 160ms both;
 }
 
+.splash-word-serif {
+  display: flex;
+  align-items: baseline;
+}
+
 .splash-word-sans {
   font-family: var(--font-sans), system-ui, sans-serif;
   font-size: 0.86em;
   font-weight: 700;
   letter-spacing: -0.035em;
+}
+
+/* Destination layer: navbar wordmark type at 1/scale, refined from the live navbar on morph */
+.splash-word-nav {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  transform: translate(-50%, -50%);
 }
 
 .splash-sub {
@@ -2800,38 +2840,10 @@ html[data-theme="dark"]:has(.landing) {
   animation: splash-rise 560ms var(--ease-standard) 300ms both;
 }
 
-.splash-sheet {
-  width: 132px;
+.splash-slot {
+  width: 176px;
   aspect-ratio: 3 / 4;
-  padding: 16px 14px;
-  border: 1px solid var(--lp-rule);
-  border-radius: 10px;
-  background-color: var(--lp-surface);
-  box-shadow: var(--lp-shadow-folio);
-  transform: rotate(-3deg);
-  animation: splash-sheet 700ms var(--ease-standard) 240ms both;
-}
-
-.splash-sheet-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.splash-sheet-id {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-}
-
-.splash-rule {
-  display: block;
-  height: 1px;
-  background-color: var(--lp-rule-strong);
-}
-
-.splash-rule-short {
-  width: 60%;
+  visibility: hidden;
 }
 
 @keyframes splash-failsafe {
@@ -2863,29 +2875,41 @@ html[data-theme="dark"]:has(.landing) {
   }
 }
 
-@keyframes splash-sheet {
-  from {
-    opacity: 0;
-    transform: translateY(24px) rotate(-8deg);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-3deg);
-  }
-}
-
 body:has(:target) .landing-splash {
   display: none;
 }
 
-/* While the splash holds and flies, its landing counterparts wait invisible under it, then
-   cross-fade in as the flight lands. */
-html:is([data-splash="hold"], [data-splash="morph"]) :is([data-splash-brand-target], [data-splash-folio-target] > .lf-folio) {
+/* The navbar brand waits invisible under the flying copies and shows on the frame they land */
+html[data-splash] [data-splash-brand-target] {
   opacity: 0;
 }
 
-html[data-splash="handoff"] :is([data-splash-brand-target], [data-splash-folio-target] > .lf-folio) {
-  transition: opacity 200ms linear;
+/* The live folio sits above the overlay for the whole splash; hidden only until it is placed */
+html[data-splash] [data-splash-folio-target] > .lf-folio {
+  z-index: 71;
+}
+
+html[data-splash="arming"] [data-splash-folio-target] > .lf-folio {
+  opacity: 0;
+}
+
+/* Compact folio: only CLM-2026-0104 on the paper; rows reveal in flight (Web Animations) */
+html[data-splash] [data-splash-folio-target] :is(.lf-paper > :not(.lf-id), .lf-id > :not(.lf-claim)) {
+  opacity: 0;
+}
+
+/* Backing sheets sit squared under the compact folio, then fan out to rest during the flight */
+html:is([data-splash="arming"], [data-splash="hold"]) [data-splash-folio-target] .lf-sheet::before,
+html:is([data-splash="arming"], [data-splash="hold"]) [data-splash-folio-target] .lf-sheet::after {
+  opacity: 0;
+  transform: none;
+}
+
+html[data-splash="morph"] [data-splash-folio-target] .lf-sheet::before,
+html[data-splash="morph"] [data-splash-folio-target] .lf-sheet::after {
+  transition:
+    opacity 420ms linear 140ms,
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Living Claim Folio: 3:4 paper sheet, every size in cqw so any width is a pure scale */

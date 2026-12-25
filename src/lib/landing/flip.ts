@@ -37,3 +37,24 @@ export function flipDelta(from: Box, to: Box, scale?: number): FlipDelta {
 export function flipTransform({ dx, dy, scale }: FlipDelta): string {
   return `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
 }
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Offset for a `translate3d(d) scale(k) rotate(r)` prefix written in front of an element's own
+ * transform (for the folio, the scroll driver's pose), so that the element's visual center `from`
+ * lands on `to`. A prefix acts last, in viewport space, about the element's transform origin.
+ */
+export function prefixOffset(origin: Point, from: Point, to: Point, scale: number, rotateDeg: number): Point {
+  const angle = (rotateDeg * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const vx = from.x - origin.x;
+  const vy = from.y - origin.y;
+  const x = to.x - origin.x - scale * (vx * cos - vy * sin);
+  const y = to.y - origin.y - scale * (vx * sin + vy * cos);
+  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
+}

@@ -90,6 +90,8 @@ function useFolioTravel(folioRef: React.RefObject<HTMLElement | null>) {
 
     const update = () => {
       frame = 0;
+      // The splash flies the folio out of its first pose; hold that pose until the flight lands.
+      if (document.documentElement.dataset.splash && folio.dataset.travel === "true") return;
       if (!travel.matches) {
         release();
         return;
