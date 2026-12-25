@@ -1,9 +1,6 @@
 # ClaimSmart (Kiro Steering)
 
-Keep token usage low: read `AGENTS.md` and `docs/04-TODO.md` first, then load ONLY the specific docs required for your active task (`docs/O2G-REFERENCES.md`, `docs/08-DESIGN.md`, `docs/09-API-CONTRACT.md`).
-
-## Benchmark Standard (`O2G-Main`)
-Every UI, copy, backend, and repo decision must match the craft standard of the O2G hackathon repositories documented in `docs/O2G-REFERENCES.md` (`kapandok`, `PANTARA-v1`, `Milkgraph`, `AquaSeq-front`, `AquaSeq-back`, `AquaSeq-Explaination`, `Progressio`).
+Keep token usage low: read `AGENTS.md` and `docs/04-TODO.md` first, then load ONLY the specific docs required for your active task (`docs/08-DESIGN.md`, `docs/09-API-CONTRACT.md`).
 
 ## Core Invariants
 1. **Operational Software Voice (Zero AI Slop / Zero Meta-Copy):**

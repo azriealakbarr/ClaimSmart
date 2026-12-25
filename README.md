@@ -8,7 +8,7 @@ ClaimSmart reads the HL7 FHIR R4 record behind each claim and tests the billed I
 
 [![ClaimSmart CI](https://github.com/azriealakbarr/ClaimSmart/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/azriealakbarr/ClaimSmart/actions/workflows/ci.yml)
 
-[Quick start](#quick-start) · [Try the golden demo](#try-the-golden-demo) · [Demo runbook](docs/DEMO-RUNBOOK.md) · [Video script & judge Q&A](docs/05-PITCH.md) · [API contract](docs/09-API-CONTRACT.md)
+**[Live demo](https://claimsmart-drab.vercel.app/)** · [Quick start](#quick-start) · [Try the golden demo](#try-the-golden-demo) · [Demo runbook](docs/DEMO-RUNBOOK.md) · [Video script & judge Q&A](docs/05-PITCH.md) · [API contract](docs/09-API-CONTRACT.md)
 
 > **GenHacks 2026**, Healthcare & Environmental track. Every patient, encounter, facility, DRG tariff, and national ID in this repository is synthetic and labeled `Simulated FHIR Sandbox` in the UI. No real patient data is stored or processed.
 
@@ -100,7 +100,7 @@ flowchart LR
 - **Module 1, `code-matcher.ts`:** checks each high-severity diagnosis against its rubric in `src/lib/demo/knowledge-base.ts` (objective markers in `Observation`, a required `Procedure`, contradicting phrases in the `Composition`), flags readmissions within 7 days in the same organ chapter as possible unbundling, and computes the tariff variance and a one-click alignment.
 - **Module 2, `cross-claim.ts`:** matches salted SHA-256 patient tokens against paid history to find inpatient stays at two facilities on overlapping dates and repeat billing of the same episode.
 - **Module 3, `dur-engine.ts`:** checks each `MedicationRequest` for duplicate active supply across facilities (more than 5 days left), 30-day quotas, daily dose limits, and the interaction pairs in the sandbox formulary. Modeled on South Korea's nationwide HIRA DUR program (Kim et al., 2021).
-- **Language models** are optional and bounded: a Gemini model (`gemini-2.5-flash`, falling back to `gemini-2.5-flash-lite`; `GEMINI_MODEL` replaces the primary) may extract facts from the discharge note when `GEMINI_API_KEY` is set. Its output is Zod-validated, and scoring never depends on it. See [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md).
+- **Language models** are optional and bounded: a Gemini Flash model (`gemini-3.8-flash`, falling back to `gemini-3.5-flash-lite`; `GEMINI_MODEL` replaces the primary) may extract facts from the discharge note when `GEMINI_API_KEY` is set. Its output is Zod-validated, and scoring never depends on it. See [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md).
 
 The risk index is a sum of rule penalties capped at 100. It ranks claims for human review; it is not a fraud probability.
 
@@ -131,11 +131,11 @@ Every gate below runs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 
 
 | Gate | Command | Result on 2026-12-25 |
 | :--- | :--- | :--- |
-| Unit, contract, and golden demo tests | `npm test` | 124 of 124 passed in 12 files |
+| Unit, contract, and golden demo tests | `npm test` | 165 of 165 passed in 14 files |
 | Strict TypeScript | `npm run typecheck` | exit 0 |
 | ESLint (`next/core-web-vitals`, `next/typescript`) | `npm run lint` | exit 0, 0 warnings |
 | Unused files, exports, and dependencies | `npx knip` | 0 findings |
-| Production build | `npm run build` | 4 pages (`/`, `/coder`, `/auditor`, `/fhir-inspector`), 11 `/api/v1` handlers, and `/api/audit` built |
+| Production build | `npm run build` | 4 pages (`/`, `/coder`, `/auditor`, `/fhir-inspector`), 13 `/api/v1` handlers, and `/api/audit` built |
 
 What the tests cover: the three engines and the golden scores (`src/lib/engine/__tests__/`), every `/api/v1` route including the `403` guard, append-only log, CSV quoting, reset, and SSE replay (`src/lib/server/__tests__/api-v1.test.ts`), and the 10-step Golden Demo Script against both data modes (`src/lib/data/__tests__/golden-demo.test.ts`). Browser checks at 375, 768, and 1440 px in Light and Dark are recorded per task in [`docs/04-TODO.md`](docs/04-TODO.md); they are manual and are not part of CI.
 
@@ -145,7 +145,7 @@ What the tests cover: the three engines and the golden scores (`src/lib/engine/_
 | :--- | :--- |
 | [`src/app/(marketing)/`](src/app/(marketing)) | `/` landing page and its layout |
 | [`src/app/(workspace)/`](src/app/(workspace)) | `/coder`, `/auditor`, `/fhir-inspector` inside the collapsible AppShell |
-| [`src/app/api/v1/`](src/app/api/v1) | Route handlers for `meta`, `session`, `session/role`, `claims`, `claims/preview`, `claims/[claimId]`, `claims/[claimId]/verdict`, `audit-logs`, `audit-logs.csv`, `events`, `demo/reset` |
+| [`src/app/api/v1/`](src/app/api/v1) | Route handlers for `meta`, `session`, `session/role`, `claims`, `claims/preview`, `claims/[claimId]`, `claims/[claimId]/verdict`, `claims/clarification`, `audit-logs`, `audit-logs.csv`, `events`, `snapshot`, `demo/reset` |
 | [`src/app/api/audit/`](src/app/api/audit) | Stateless audit endpoint from T6 (`POST /api/audit`) |
 | [`src/components/`](src/components) | UI by area: `landing/`, `coder/`, `auditor/` (incl. the SVG evidence graph), `fhir/`, `shell/`, `ui/` |
 | [`src/lib/engine/`](src/lib/engine) | Pure scoring: `code-matcher`, `cross-claim`, `dur-engine`, `audit-claim`, `risk-tiers`, `evidence-graph`, `clinical-lexicon`, `llm-extractor` |
@@ -161,7 +161,7 @@ What the tests cover: the three engines and the golden scores (`src/lib/engine/_
 | [`public/`](public) | Favicon and logo SVGs served by Next.js |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI: test, typecheck, lint, knip, build |
 | [`.kiro/steering/`](.kiro/steering) | Steering file for Kiro sessions |
-| [`AGENTS.md`](AGENTS.md), [`PRODUCT.md`](PRODUCT.md), [`PROMPT-KIRO.md`](PROMPT-KIRO.md) | Agent index, one-page product summary, staged build prompts |
+| [`AGENTS.md`](AGENTS.md), [`PRODUCT.md`](PRODUCT.md) | Agent index, one-page product summary |
 
 ### Documentation
 
@@ -171,14 +171,13 @@ What the tests cover: the three engines and the golden scores (`src/lib/engine/_
 | [`docs/01-PRD.md`](docs/01-PRD.md) | Users, page map (`P1..P4`), golden flow |
 | [`docs/02-AGENT.md`](docs/02-AGENT.md) | Code conventions and folder rules |
 | [`docs/03-ARCHITECTURE.md`](docs/03-ARCHITECTURE.md) | Engine scoring specification and build plan |
-| [`docs/04-TODO.md`](docs/04-TODO.md) | Task ledger with verification evidence (`T1..T18`) |
+| [`docs/04-TODO.md`](docs/04-TODO.md) | Task ledger with verification evidence (`T1..T27`) |
 | [`docs/05-PITCH.md`](docs/05-PITCH.md) | 180-second video script, plain-language glossary, judge Q&A with citations |
 | [`docs/06-WORKFLOW.md`](docs/06-WORKFLOW.md), [`docs/07-RULES.md`](docs/07-RULES.md) | Workflow and mandatory quality gates |
 | [`docs/08-DESIGN.md`](docs/08-DESIGN.md) | Design tokens, AppShell, tables, evidence graph |
 | [`docs/09-API-CONTRACT.md`](docs/09-API-CONTRACT.md) | `/api/v1` contract, persistence, event polling, dual mode |
 | [`docs/AI-PRIMITIVES.md`](docs/AI-PRIMITIVES.md) | Where a language model is allowed and where it is not |
 | [`docs/DEMO-RUNBOOK.md`](docs/DEMO-RUNBOOK.md) | Cold start, rehearsal checklist, offline fallback, reset |
-| [`docs/O2G-REFERENCES.md`](docs/O2G-REFERENCES.md) | Reference repositories used as the quality benchmark |
 
 ## Limits
 
@@ -215,14 +214,17 @@ The full citation list with PubMed IDs is in [`docs/05-PITCH.md`](docs/05-PITCH.
 | [Tailwind CSS](https://tailwindcss.com/) 4 and PostCSS | Styling | MIT |
 | [Zod](https://zod.dev/) 3 | FHIR bundle and API validation | MIT |
 | [Lucide](https://lucide.dev/) (`lucide-react`) | Icons | ISC |
+| [Lenis](https://lenis.darkroom.engineering/) 1 | Smooth scroll on the landing page | MIT |
 | [Vitest](https://vitest.dev/) 3 | Tests | MIT |
 | [Knip](https://knip.dev/) 5 | Unused-code check | ISC |
 | [ESLint](https://eslint.org/) 9 and `eslint-config-next` | Lint | MIT |
 | [Playwright](https://playwright.dev/) | Screenshots and browser checks, run outside the project (not a dependency) | Apache-2.0 |
 | Node.js `node:sqlite` | Sandbox persistence | MIT (Node.js) |
 
-Fonts: Newsreader, Plus Jakarta Sans, and IBM Plex Mono via Google Fonts, all under the SIL Open Font License 1.1. The Plus Jakarta Sans file used by the brand build is in `docs/brand/fonts/` with its `OFL.txt`.
+Fonts: Instrument Serif (editorial display), Plus Jakarta Sans (UI text), and IBM Plex Mono (codes and figures) via `next/font/google`, all under the SIL Open Font License 1.1. The Plus Jakarta Sans file used by the brand build is in `docs/brand/fonts/` with its `OFL.txt`.
 
 ### AI tools disclosure
 
-Built during the GenHacks 2026 hackathon period. Specifications and the first scaffold were written with Google Antigravity (Gemini); stages T13 to T18 were built with Kiro. The optional runtime extractor calls a Google Gemini Flash model only when an operator sets `GEMINI_API_KEY`.
+Built during the GenHacks 2026 hackathon period. Specifications and the first scaffold (T1 to T12) were written with Google Antigravity (Gemini). Stages T13 onward in [`docs/04-TODO.md`](docs/04-TODO.md), from the workspace shell to the final landing page and this pre-submission polish, were built with Kiro.
+
+At runtime, a Google Gemini Flash model is called only when an operator sets `GEMINI_API_KEY`. The server calls `POST /v1beta/models/{model}:generateContent` with `gemini-3.8-flash` (or `GEMINI_MODEL`), then `gemini-3.5-flash-lite` if the first model is not served or stays overloaded. The model only extracts facts from the discharge note, and its output must pass a Zod schema. On any failure, or with no key, the deterministic clinical lexicon in `src/lib/engine/clinical-lexicon.ts` extracts the same signals, and the coder screen labels which path ran (`gemini-structured` or `deterministic-lexicon`). Scores never depend on the model.

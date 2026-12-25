@@ -23,7 +23,7 @@
 ## 3. Coordinating Antigravity & Kiro (3,600 Token Budget Guide)
 To maximize velocity without wasting Kiro credits:
 - **Antigravity (Primary Builder):** Owns multi-file scaffolding, architecture, design token setup, core multi-component workspaces, and full browser/Delivery Gate audits.
-- **Kiro (Targeted Module Accelerators):** If invoked by the user, feed Kiro `PROMPT-KIRO.md` and assign a single self-contained task (such as `T6` Gemini structured extractor route, adding extra ICD-10/DUR knowledge-base rules, or `T11` FHIR Inspector page). `.kiro/steering/claimsmart.md` keeps Kiro's per-turn context under 50 lines.
+- **Kiro (Targeted Module Accelerators):** If invoked by the user, assign Kiro a single self-contained task (such as `T6` Gemini structured extractor route, adding extra ICD-10/DUR knowledge-base rules, or `T11` FHIR Inspector page). `.kiro/steering/claimsmart.md` keeps Kiro's per-turn context under 50 lines.
 - Whenever switching between Antigravity and Kiro mid-stream, record current task status and any runtime caveats in `docs/04-TODO.md` (and `docs/HANDOFF.md` if mid-task).
 
 ## 4. Definition of Done (Per Task)
