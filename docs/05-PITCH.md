@@ -83,7 +83,7 @@
 
 > Format follows `AquaSeq-Explaination/docs/05_KILLER_QA_DEFENSE_JURI.md`: the question, why the judge asks it, and an answer that states what is built, what is not, and the source. Answers are written to be spoken in about 30 seconds.
 >
-> **TRL boundary (use in every answer that touches readiness):** ClaimSmart is at **TRL 3 to 4**. The rules, API, and UI work end to end in a lab setting on 5 synthetic golden claims (47 automated tests). It has not seen a real claim, has not been validated by clinicians or coders, and has no measured sensitivity or specificity. Scale definitions follow the European Commission's Horizon 2020 TRL annex [R12].
+> **TRL boundary (use in every answer that touches readiness):** ClaimSmart is at **TRL 3 to 4**. The rules, API, and UI work end to end in a lab setting on 5 synthetic golden claims (175 automated tests). It has not seen a real claim, has not been validated by clinicians or coders, and has no measured sensitivity or specificity. Scale definitions follow the European Commission's Horizon 2020 TRL annex [R12].
 
 ### Clinical Medical Director
 
@@ -138,7 +138,7 @@
 #### Q8. "How do you know it works? Upcoding is subtle; your demo has five claims."
 - **Why they ask:** They want evidence, not a polished demo.
 - **Answer:**
-  > "The problem is well documented: Silverman and Skinner showed hospitals shifting Medicare pneumonia cases into the highest-paying DRG between 1989 and 1996, with the largest shifts at for-profit hospitals and hospitals converting to for-profit status [R11]. What we have proven is narrower: the rules, the API, and the two-tier flow behave as specified on five synthetic claims, with 47 automated tests, including the full demo against both the live API and offline mode.
+  > "The problem is well documented: Silverman and Skinner showed hospitals shifting Medicare pneumonia cases into the highest-paying DRG between 1989 and 1996, with the largest shifts at for-profit hospitals and hospitals converting to for-profit status [R11]. What we have proven is narrower: the rules, the API, and the two-tier flow behave as specified on five synthetic claims, with 175 automated tests, including the full demo against both the live API and offline mode.
   > We have not measured accuracy on real claims. The next step is a retrospective study: run ClaimSmart on de-identified historical claims where the auditor's decision is already known, and report how often it agrees, misses, and over-flags. That moves us from TRL 4 toward 5. Until then we present ClaimSmart as a review-prioritization tool, not a fraud detector."
 
 ## 5. References

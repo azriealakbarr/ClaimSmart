@@ -129,9 +129,9 @@ Source: `src/lib/demo/scenarios.ts`. The scores are asserted by `npm test`.
 
 Every gate below runs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on each push to `main` and `feat/**` and on pull requests to `main`, on Node 22.
 
-| Gate | Command | Result on 2026-12-25 |
+| Gate | Command | Result on 2026-12-26 |
 | :--- | :--- | :--- |
-| Unit, contract, and golden demo tests | `npm test` | 165 of 165 passed in 14 files |
+| Unit, contract, and golden demo tests | `npm test` | 175 of 175 passed in 15 files |
 | Strict TypeScript | `npm run typecheck` | exit 0 |
 | ESLint (`next/core-web-vitals`, `next/typescript`) | `npm run lint` | exit 0, 0 warnings |
 | Unused files, exports, and dependencies | `npx knip` | 0 findings |
