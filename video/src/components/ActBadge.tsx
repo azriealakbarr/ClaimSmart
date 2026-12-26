@@ -19,20 +19,20 @@ export const ActBadge: React.FC<ActBadgeProps> = ({ label, variant = "paper" }) 
     <div
       style={{
         position: "absolute",
-        left: 40,
-        top: 36,
+        left: 26,
+        top: 22,
         display: "flex",
         alignItems: "center",
-        gap: 12,
-        padding: "11px 20px 11px 16px",
+        gap: 8,
+        padding: "7px 14px 7px 11px",
         borderRadius: 999,
-        backgroundColor: onTeal ? "rgba(255, 255, 255, 0.08)" : "rgba(15, 20, 24, 0.92)",
-        border: `1px solid ${onTeal ? "rgba(255, 255, 255, 0.45)" : "rgba(15, 20, 24, 0.92)"}`,
+        backgroundColor: onTeal ? "rgba(255, 255, 255, 0.1)" : "rgba(15, 20, 24, 0.88)",
+        border: `1px solid ${onTeal ? "rgba(255, 255, 255, 0.42)" : "rgba(15, 20, 24, 0.88)"}`,
         color: "#FFFFFF",
         fontFamily: FONT.mono,
         fontWeight: 600,
-        fontSize: 19,
-        letterSpacing: "0.12em",
+        fontSize: 14,
+        letterSpacing: "0.11em",
         opacity,
         transform: `translateX(${slide}px)`,
         pointerEvents: "none",
@@ -40,8 +40,8 @@ export const ActBadge: React.FC<ActBadgeProps> = ({ label, variant = "paper" }) 
     >
       <span
         style={{
-          width: 10,
-          height: 10,
+          width: 7,
+          height: 7,
           borderRadius: 2,
           backgroundColor: onTeal ? "#FFFFFF" : COLOR.tealOnDark,
         }}

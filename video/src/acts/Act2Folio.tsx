@@ -16,7 +16,7 @@ const ROLL_END = FIX_CLICK + 72;
 const CALLOUT_IN = cueFrame("folio", 3);
 const CURSOR_IN = FIX_CLICK - 110;
 
-const BUTTON = { x: 160, y: 836, w: 330, h: 64 };
+const BUTTON = { x: 160, y: 760, w: 330, h: 64 };
 
 const CAMERA: readonly CameraKey[] = [
   { at: 0, x: 960, y: 540, scale: 1 },

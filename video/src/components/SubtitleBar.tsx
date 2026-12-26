@@ -27,7 +27,7 @@ export const SubtitleBar: React.FC<{ cues: readonly GlobalCue[] }> = ({ cues }) 
         position: "absolute",
         left: 0,
         right: 0,
-        bottom: 54,
+        bottom: 24,
         display: "flex",
         justifyContent: "center",
         pointerEvents: "none",
@@ -35,20 +35,20 @@ export const SubtitleBar: React.FC<{ cues: readonly GlobalCue[] }> = ({ cues }) 
     >
       <div
         style={{
-          maxWidth: 1240,
-          padding: "16px 30px 18px",
-          borderRadius: 14,
-          backgroundColor: "rgba(15, 20, 24, 0.9)",
+          maxWidth: 1320,
+          padding: "11px 24px 13px",
+          borderRadius: 12,
+          backgroundColor: "rgba(15, 20, 24, 0.88)",
           color: "#FFFFFF",
           fontFamily: FONT.sans,
           fontWeight: 500,
-          fontSize: 34,
-          lineHeight: 1.32,
+          fontSize: 25,
+          lineHeight: 1.3,
           letterSpacing: "-0.005em",
           textAlign: "center",
           opacity,
           transform: `translateY(${lift}px)`,
-          boxShadow: "0 18px 40px -20px rgba(15, 20, 24, 0.6)",
+          boxShadow: "0 14px 32px -16px rgba(15, 20, 24, 0.55)",
         }}
       >
         {cue.text}

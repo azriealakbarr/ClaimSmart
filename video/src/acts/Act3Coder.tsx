@@ -9,7 +9,7 @@ import { cueFrame } from "../script";
 import { Box, Button, Mono, Sheet, SheetTitle, Tag, TierPill, fade, rollNumber, usd } from "../screens/ui";
 import { COLOR, FONT } from "../theme";
 
-const STAGE_H = 1420;
+const STAGE_H = 1620;
 const LEFT = { x: CONTENT_X, w: 900 };
 const RIGHT = { x: 1296, w: 568 };
 
@@ -48,7 +48,7 @@ const CAMERA: readonly CameraKey[] = [
   { at: 0, x: 1000, y: 560, scale: 1 },
   { at: 40, x: 1500, y: 600, scale: 1.18 },
   { at: T.indicators, x: 806, y: 880, scale: 1.32 },
-  { at: T.note, x: 806, y: 1230, scale: 1.3 },
+  { at: T.note, x: 806, y: 1320, scale: 1.24 },
   { at: T.signals, x: 1580, y: 1035, scale: 1.34 },
   { at: T.align, x: 1460, y: 860, scale: 1 },
   { at: T.settle, x: 960, y: 700, scale: 1, duration: 60 },

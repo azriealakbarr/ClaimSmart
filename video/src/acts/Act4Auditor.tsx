@@ -51,7 +51,7 @@ const CAMERA: readonly CameraKey[] = [
   { at: T.encounters, x: 836, y: 1180, scale: 1.24 },
   { at: T.dur, x: 836, y: 1470, scale: 1.24 },
   { at: T.graph, x: 1110, y: 2015, scale: 1.02 },
-  { at: T.adjudicate, x: 1600, y: 1300, scale: 1.3 },
+  { at: T.adjudicate, x: 1580, y: 1420, scale: 1.22 },
   { at: T.kpis, x: 1110, y: 330, scale: 1.12 },
   { at: T.log, x: 1110, y: 2470, scale: 1.08 },
 ];
