@@ -124,7 +124,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     );
     expect(signals.extractionMode).toBe("gemini-structured");
     expect(signals.evidenceQuotes).toContain("hemodynamically stable");
-    expect(geminiModelUsed).toBe("gemini-3.8-flash");
+    expect(geminiModelUsed).toBe("gemini-3.5-flash-lite");
     expect(fallbackReason).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(badRes.status).toBe(400);
   });
 
-  it("calls gemini-3.8-flash on v1beta with the trimmed key in the header, never the URL, and thinkingBudget 0", async () => {
+  it("calls gemini-3.5-flash-lite on v1beta with the trimmed key in the header, never the URL, and thinkingBudget 0", async () => {
     process.env.GEMINI_API_KEY = "  header-key \n";
     const calls = mockGemini(() => geminiResponse(SIGNALS_JSON));
 
@@ -163,12 +163,12 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     );
 
     expect(signals.extractionMode).toBe("gemini-structured");
-    expect(gemini).toMatchObject({ status: "live", model: "gemini-3.8-flash", httpStatus: 200, attempts: 1 });
+    expect(gemini).toMatchObject({ status: "live", model: "gemini-3.5-flash-lite", httpStatus: 200, attempts: 1 });
     expect(calls).toHaveLength(1);
     const [generate] = calls;
             const expectedHost = ["generativelanguage", "googleapis", "com"].join(".");
     expect(generate?.url).toBe(
-      `https://${expectedHost}/v1beta/models/gemini-3.8-flash:generateContent`
+      `https://${expectedHost}/v1beta/models/gemini-3.5-flash-lite:generateContent`
     );
 
 
@@ -178,7 +178,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
   });
 
-  it("falls back to gemini-3.5-flash-lite once when gemini-3.8-flash returns 404, without retrying the 404", async () => {
+  it("falls back to gemini-3.8-flash once when gemini-3.5-flash-lite returns 404, without retrying the 404", async () => {
     process.env.GEMINI_API_KEY = "test-key";
     const calls = mockGemini((_call, index) =>
       index === 0 ? Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 }) : geminiResponse(SIGNALS_JSON)
@@ -190,8 +190,8 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     );
 
     expect(signals.extractionMode).toBe("gemini-structured");
-    expect(geminiModelUsed).toBe("gemini-3.5-flash-lite");
-    expect(calls.map(modelOf)).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+    expect(geminiModelUsed).toBe("gemini-3.8-flash");
+    expect(calls.map(modelOf)).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
   });
 
   it("falls back to the lexicon with a diagnostic reason when every model fails or the call throws", async () => {
@@ -203,7 +203,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     expect(afterNotFound.signals.extractionMode).toBe("deterministic-lexicon");
     expect(afterNotFound.signals.assertsHemodynamicStability).toBe(true);
     expect(afterNotFound.geminiModelUsed).toBeNull();
-    expect(afterNotFound.fallbackReason).toBe("Gemini gemini-3.5-flash-lite returned HTTP 404 NOT_FOUND");
+    expect(afterNotFound.fallbackReason).toBe("Gemini gemini-3.8-flash returned HTTP 404 NOT_FOUND");
     expect(afterNotFound.gemini).toMatchObject({ status: "fallback", httpStatus: 404, attempts: 2 });
     expect(calls).toHaveLength(2);
 
@@ -214,7 +214,7 @@ describe("Optional Gemini Structured Extractor & POST /api/audit Route", () => {
     });
     const afterAbort = await extractClinicalSignalsWithOptionalGemini(narrative, true);
     expect(afterAbort.signals.extractionMode).toBe("deterministic-lexicon");
-    expect(afterAbort.fallbackReason).toBe("Gemini gemini-3.5-flash-lite timed out");
+    expect(afterAbort.fallbackReason).toBe("Gemini gemini-3.8-flash timed out");
     expect(afterAbort.gemini).toMatchObject({ status: "fallback", httpStatus: null });
   });
 
@@ -265,7 +265,7 @@ expect(draft.memo).toContain(`Risk ${report.totalScore}/100`);
 expect(draft.memo).toContain(report.engineVersion);
 expect(draft.citedFhirRefs).toEqual(expect.arrayContaining(["Encounter/enc-0109", "PriorClaim/CLM-2026-0088"]));
 });
-it("uses gemini-3.8-flash, strips em dashes, and never sends patient PII upstream", async () => {
+it("uses gemini-3.5-flash-lite, strips em dashes, and never sends patient PII upstream", async () => {
 process.env.GEMINI_API_KEY = "test-key";
 const calls = mockGemini(() =>
 geminiResponse({
@@ -279,7 +279,7 @@ const res = await postClarification(clarificationRequest({ bundle, audience, use
 expect(res.status).toBe(200);
 const data = await readDraft(res);
 expect(data.geminiConfigured).toBe(true);
-expect(data.draft.generationMode).toBe("gemini-3.8-flash");
+expect(data.draft.generationMode).toBe("gemini-3.5-flash-lite");
 expect(data.draft.memo).toBe(
 "Please confirm the admission dates, the record overlaps another inpatient stay."
 );
@@ -296,7 +296,7 @@ expect(upstream).not.toContain(bundle.encounter.facilityId);
 expect(upstream).not.toMatch(/sha256:[0-9a-f]/);
 expect(upstream).toContain("R57.1");
 for (const call of calls) {
-expect(call.url).toContain("/models/gemini-3.8-flash:generateContent");
+expect(call.url).toContain("/models/gemini-3.5-flash-lite:generateContent");
 const body = RequestBodySchema.parse(JSON.parse(call.body));
 expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
 }

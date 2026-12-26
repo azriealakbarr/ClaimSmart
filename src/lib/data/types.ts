@@ -51,7 +51,7 @@ export interface ClarificationOutcome {
 /** Server Gemini setup from `GET /api/v1/meta`. Mock mode is never configured. */
 export interface GeminiSetup {
   configured: boolean;
-  /** Models tried in order, for example `["gemini-2.5-flash", "gemini-2.5-flash-lite"]`. */
+  /** Models tried in order, for example `["gemini-3.5-flash-lite", "gemini-3.8-flash"]`. */
   models: string[];
 }
 

@@ -43,7 +43,7 @@ interface ClinicalSignalsOutcome {
 }
 
 /**
- * Optional Gemini structured clinical note extractor (`gemini-2.5-flash`, then `gemini-2.5-flash-lite`).
+ * Optional Gemini structured clinical note extractor (`gemini-3.5-flash-lite`, then `gemini-3.8-flash`).
  * Accepts ONLY de-identified clinical narrative text (zero patient names/IDs).
  * Falls back to the deterministic lexicon when GEMINI_API_KEY is unset, every model fails,
  * or the output does not match the schema, and reports why.
