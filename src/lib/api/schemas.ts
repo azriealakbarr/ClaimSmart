@@ -317,7 +317,7 @@ export const PreviewDataSchema = z.object({
   gemini: GeminiDiagnosticsSchema,
 });
 
-/** Any Gemini model ID (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, ...) or the deterministic template. */
+/** Any Gemini model ID (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, ...) or the deterministic template. */
 const GenerationModeSchema = z.union([z.literal("deterministic-template"), GeminiModelIdSchema]);
 
 export const ClarificationDataSchema = z.object({
