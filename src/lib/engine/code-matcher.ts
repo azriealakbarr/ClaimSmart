@@ -108,10 +108,28 @@ export function runClinicalCodeMatcher(
   const evidenceChecklist: EvidenceCheckItem[] = [];
   const findings: AuditFinding[] = [];
   const unsubstantiatedUpgrades: string[] = [];
+  const seenCodes = new Set<string>();
+  let hasSubstantiatedUpgrade = false;
 
   for (const cond of bundle.conditions) {
-    const rubric = ICD10_CATALOG.find((item) => item.icd10Code === cond.icd10Code);
+    const code = cond.icd10Code.trim().toUpperCase();
+    if (seenCodes.has(code)) {
+      continue;
+    }
+    seenCodes.add(code);
+
+    const rubric = ICD10_CATALOG.find((item) => item.icd10Code === code);
     if (!rubric) {
+      score += 25;
+      findings.push({
+        id: `NO-RUBRIC-${code}`,
+        module: "CLINICAL_CODE_MATCHER",
+        severity: "WARNING",
+        scoreContribution: 25,
+        title: `No Evidence Rubric for ${cond.icd10Code}`,
+        explanation: "This code cannot be verified automatically, so the claim needs a manual coder review.",
+        fhirReferences: [`Condition/${cond.id}`],
+      });
       continue;
     }
 
@@ -171,6 +189,10 @@ export function runClinicalCodeMatcher(
         signals.mentionsMildDehydrationOnly) &&
       !signals.mentionsShockResuscitation;
 
+    if (rubric.isHighSeverityUpgrade && vitalsMet && procedureSatisfied) {
+      hasSubstantiatedUpgrade = true;
+    }
+
     if (rubric.isHighSeverityUpgrade && (!vitalsMet || !procedureSatisfied)) {
       const penalty = narrativeContradiction ? 84 : 56;
       score += penalty;
@@ -207,7 +229,7 @@ export function runClinicalCodeMatcher(
   // Check < 7-day readmission unbundling against prior claims for same patient & organ chapter
   const primaryCondition = bundle.conditions.find((c) => c.role === "primary") ?? bundle.conditions[0];
   const primaryRubric = primaryCondition
-    ? ICD10_CATALOG.find((r) => r.icd10Code === primaryCondition.icd10Code)
+    ? ICD10_CATALOG.find((r) => r.icd10Code === primaryCondition.icd10Code.trim().toUpperCase())
     : undefined;
 
   if (primaryRubric) {
@@ -231,8 +253,25 @@ export function runClinicalCodeMatcher(
     }
   }
 
+  const billsAboveBase =
+    bundle.claim.claimedTariffUsd > bundle.claim.baseTariffUsd || /-MCC$/i.test(bundle.claim.drgCode);
+  const unsupportedTariff = billsAboveBase && !hasSubstantiatedUpgrade && unsubstantiatedUpgrades.length === 0;
+
+  if (unsupportedTariff) {
+    score += 60;
+    findings.push({
+      id: "TARIFF-UNSUPPORTED",
+      module: "CLINICAL_CODE_MATCHER",
+      severity: "CRITICAL",
+      scoreContribution: 60,
+      title: "Billed Tier Has No Supporting Diagnosis",
+      explanation: `Claim bills ${bundle.claim.drgCode} at $${bundle.claim.claimedTariffUsd.toLocaleString("en-US")}, above the base tier ${bundle.claim.baseDrgCode} ($${bundle.claim.baseTariffUsd.toLocaleString("en-US")}), but no coded diagnosis substantiates a high-severity upgrade.`,
+      fhirReferences: [`Encounter/${bundle.encounter.id}`],
+    });
+  }
+
   const tariffVarianceUsd =
-    unsubstantiatedUpgrades.length > 0
+    unsubstantiatedUpgrades.length > 0 || unsupportedTariff
       ? Math.max(0, bundle.claim.claimedTariffUsd - bundle.claim.baseTariffUsd)
       : 0;
 

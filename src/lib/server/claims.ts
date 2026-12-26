@@ -81,7 +81,13 @@ export function submitClaim(
       "bundle.claim.claimId": `Expected ${claimId}`,
     });
   }
-  getAuditedClaim(claimId);
+  const stored = getAuditedClaim(claimId).bundle;
+  if (
+    bundle.claim.baseTariffUsd !== stored.claim.baseTariffUsd ||
+    bundle.patient.nationalIdRaw !== stored.patient.nationalIdRaw
+  ) {
+    throw new ApiError("UNPROCESSABLE", "Base tariff and patient identifier cannot be changed on submit.");
+  }
 
   const report = auditClaimBundle(bundle, listHistoricalLedger());
   const verdict = routingVerdict(report);

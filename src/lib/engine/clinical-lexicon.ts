@@ -44,14 +44,31 @@ function collectMatches(text: string, patterns: readonly RegExp[]): string[] {
   return quotes;
 }
 
+/** Negation cue earlier in the same clause, e.g. "No rapid IV bolus" or "Not hemodynamically stable". */
+const NEGATION_BEFORE = /\b(no|not|without|never)\b[^.;,]{0,30}$/i;
+
+/** Like `collectMatches`, but skips any match that a negation cue precedes in the same clause. */
+function collectAffirmed(text: string, patterns: readonly RegExp[]): string[] {
+  const quotes: string[] = [];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))) {
+      if (!NEGATION_BEFORE.test(text.slice(0, match.index))) {
+        quotes.push(match[0]);
+        break;
+      }
+    }
+  }
+  return quotes;
+}
+
 /**
  * Pure deterministic clinical lexicon extractor (< 2 ms, offline-safe, prompt-injection immune).
  */
 export function extractClinicalSignalsDeterministic(narrative: string): ExtractedClinicalSignals {
-  const stabilityQuotes = collectMatches(narrative, STABILITY_PATTERNS);
+  const stabilityQuotes = collectAffirmed(narrative, STABILITY_PATTERNS);
   const negatedQuotes = collectMatches(narrative, NEGATED_SHOCK_PATTERNS);
   const mildQuotes = collectMatches(narrative, MILD_DEHYDRATION_PATTERNS);
-  const resusQuotes = collectMatches(narrative, RESUSCITATION_PATTERNS);
+  const resusQuotes = collectAffirmed(narrative, RESUSCITATION_PATTERNS);
 
   const evidenceQuotes = Array.from(
     new Set([...stabilityQuotes, ...negatedQuotes, ...mildQuotes, ...resusQuotes])
